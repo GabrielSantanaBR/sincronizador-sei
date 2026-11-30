@@ -75,32 +75,44 @@ class Book:
  def isformula(self,r,c):
   a=self.cells(r).get(c);return a is not None and a.find(Q('f')) is not None
 
+# Cabeçalhos homologados: campos opcionais ausentes permanecem vazios.
+ALIASES={0:('Nº DO PROCESSO',),1:('ÓRGÃO DE ORIGEM',),2:('ASSUNTO',),3:('Nº PROCESSO ORIGINAL','Nº DO PROCESSO INSTAURADO'),4:('DATA DE INSTAURAÇÃO',),5:('FASE',),6:('PROPOSTA COMISSÃO',),7:('ANOTAÇÕES',)}
+def source_columns(headers):
+ normalized=[header(v) for v in headers]; result={}
+ for i,names in ALIASES.items():
+  hits=[j for j,h in enumerate(normalized) if h in names]
+  if len(hits)>1 or (not hits and i in (0,1,2,3,4,5)):raise ValueError('Cabeçalho ausente ou duplicado: '+names[0])
+  if hits:result[i]=hits[0]
+ return result
+
 def read_source(p):
  p=Path(p); rows=[]
  if p.suffix.lower()=='.xls':
   import xlrd
   b=xlrd.open_workbook(str(p),on_demand=True)
   try:
-   sh=b.sheet_by_name('COPPAD'); hdr=[sh.cell_value(1,i) for i in range(9)]
-   if list(map(header,hdr))!=list(map(header,SOURCE)):raise ValueError('Cabeçalhos COPPAD diferentes do modelo.')
+   sh=b.sheet_by_name('COPPAD'); mapping=source_columns(sh.row_values(1))
    for r in range(2,sh.nrows):
-    vals=[]
-    for i in range(9):
-     cell=sh.cell(r,i); v=cell.value
-     if cell.ctype==xlrd.XL_CELL_ERROR:raise ValueError(f'Erro Excel na origem: linha {r+1}, coluna {i+1}.')
+    vals=[None]*9
+    for i,j in mapping.items():
+     cell=sh.cell(r,j); v=cell.value
+     if cell.ctype==xlrd.XL_CELL_ERROR:raise ValueError(f'Erro Excel na origem: linha {r+1}, coluna {j+1}.')
      if i==4 and cell.ctype==xlrd.XL_CELL_DATE:v=xlrd.xldate_as_datetime(v,b.datemode).date()
      elif i==4 and isinstance(v,(float,int)) and v and b.datemode:v+=1462
-     vals.append(v)
+     vals[i]=v
     if any(not BLANK(v) for v in vals):rows.append((r+1,vals))
   finally:b.release_resources()
  elif p.suffix.lower()=='.xlsx':
   b=Book(p,'COPPAD')
   try:
-   if [header(b.get(2,c)) for c in 'ABCDEFGHI']!=list(map(header,SOURCE)):raise ValueError('Cabeçalhos COPPAD diferentes do modelo.')
+   cols=sorted(b.cells(2),key=colnum); mapping=source_columns([b.get(2,c) for c in cols])
    for r in sorted(b.rows):
     if r<=2:continue
-    if any(c.get('t')=='e' or c.find(Q('f')) is not None for k,c in b.cells(r).items() if k in set('ABCDEFGHI')):raise ValueError(f'Fórmula ou erro na origem, linha {r}. Use valores simples.')
-    vals=[b.get(r,c) for c in 'ABCDEFGHI']
+    vals=[None]*9
+    for i,j in mapping.items():
+     c=cols[j]; x=b.cells(r).get(c)
+     if x is not None and (x.get('t')=='e' or x.find(Q('f')) is not None):raise ValueError(f'Fórmula ou erro na origem, linha {r}, coluna {c}. Use valores simples.')
+     vals[i]=b.get(r,c)
     if b.date1904 and isinstance(vals[4],(int,float)):vals[4]+=1462
     if any(not BLANK(v) for v in vals):rows.append((r,vals))
   finally:b.close()
@@ -138,8 +150,8 @@ def plan(source,dest,rows=None,today=None):
     if not (a or d) or (a and not valid_key(a)) or (d and not valid_key(d)):raise ValueError('SEI ausente ou formato inválido.')
     if any(counts[k]>1 for k in {a,d}-{''}):raise ValueError('SEI repetido na origem.')
     p=idx.get(a,set()); q=idx.get(d,set()) if d else set()
-    if len(p)>1 or len(q)>1:raise ValueError('SEI identifica mais de uma linha no destino.')
-    if p and q and p!=q:raise ValueError('Os dois SEIs apontam para linhas diferentes.')
+    if len(p)>1 or (not p and len(q)>1):raise ValueError('SEI pesquisado identifica mais de uma linha no destino.')
+    if p and q and not p.issubset(q):raise ValueError('Os dois SEIs apontam para linhas diferentes.')
     found=p or q; existing=bool(found); r=next(iter(found)) if existing else nextrow
     if r in proposed:raise ValueError('Outra linha de origem já aponta para este registro.')
     old={c:b.get(r,c) if existing else None for c in 'ABCDEFGHIJKLMNOPQR'}
@@ -147,7 +159,7 @@ def plan(source,dest,rows=None,today=None):
     if existing:
      missing={a,d}-{''}-ids
      if missing:
-      if len(missing)>1 or len(ids)>=2:raise ValueError('SEI adicional diverge dos identificadores existentes.')
+      if len(missing)>1 or len(ids)>=2:raise ValueError('SEI adicional diverge dos identificadores existentes; conferir manualmente.')
       free=next((c for c in 'AH' if BLANK(old[c])),None)
       if not free:raise ValueError('Não há campo livre para o SEI adicional.')
       changes[free]=next(iter(missing))
@@ -159,6 +171,8 @@ def plan(source,dest,rows=None,today=None):
      if BLANK(val):continue
      if c=='I':val=dateval(val)
      else:val=str(val).strip()
+     if c=='L' and header(old[c])=='FINALIZADO' and header(val)!='FINALIZADO':raise ValueError('Processo já finalizado no destino; revisar divergência de fase manualmente.')
+     if c=='L' and header(old[c])=='RELATÓRIO FINAL' and header(val)=='RELATÓRIO':continue
      if c=='Q' and not BLANK(old[c]):
       if equivalent(old[c],val,c) or val.casefold() in str(old[c]).casefold():continue
       val=str(old[c])+'\n'+val
@@ -173,7 +187,7 @@ def plan(source,dest,rows=None,today=None):
    except ValueError as e:item['motivo']=str(e)
   destinations=defaultdict(list)
   for item in result:
-   for key in (item['sei'],item['alternativo']):
+   for key in ([item['sei']] if idx.get(item['sei']) else [item['alternativo']]):
     for r in idx.get(key,set()):
      if item not in destinations[r]:destinations[r].append(item)
   for r,items in destinations.items():
