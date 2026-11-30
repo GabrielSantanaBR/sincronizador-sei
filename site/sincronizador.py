@@ -217,6 +217,31 @@ def write_cell(b,r,c,value,style=None):
   cell.set('t','inlineStr');t=ET.SubElement(ET.SubElement(cell,Q('is')),Q('t'));t.text=str(value)
   if str(value)!=str(value).strip():t.set('{http://www.w3.org/XML/1998/namespace}space','preserve')
 
+def brazilian_styles(raw):
+ # Preserve all existing style indices, fonts, borders and fills.
+ root=xml(raw); formats=root.find(Q('numFmts'))
+ if formats is None:
+  formats=ET.Element(Q('numFmts'),count='0');root.insert(0,formats)
+ code='dd/mm/yyyy'
+ used={int(x.get('numFmtId','0')) for x in root.xpath('.//m:xf|.//m:numFmt',namespaces={'m':NS})}
+ fmt=next((int(x.get('numFmtId')) for x in formats if x.get('formatCode')==code),None)
+ if fmt is None:
+  fmt=max({163}|used)+1;ET.SubElement(formats,Q('numFmt'),numFmtId=str(fmt),formatCode=code)
+ formats.set('count',str(len(formats)))
+ xfs=root.find(Q('cellXfs'))
+ # Built-in date-only formats, including locale-dependent short date 14.
+ for xf in xfs:
+  if xf.get('numFmtId') in ('14','15','16','17'):
+   xf.set('numFmtId',str(fmt));xf.set('applyNumberFormat','1')
+ def date_style(style):
+  index=int(style or '0');original=xfs[index]
+  if original.get('numFmtId')==str(fmt):return str(index)
+  clone=copy.deepcopy(original);clone.set('numFmtId',str(fmt));clone.set('applyNumberFormat','1')
+  for j,xf in enumerate(xfs):
+   if ET.tostring(xf)==ET.tostring(clone):return str(j)
+  xfs.append(clone);xfs.set('count',str(len(xfs)));return str(len(xfs)-1)
+ return root,date_style,fmt
+
 def apply(p,output):
  out=Path(output); src=Path(p['source']); dest=Path(p['dest'])
  if out.suffix.lower()!='.xlsx' or out.exists() or out.resolve() in (src.resolve(),dest.resolve()):raise ValueError('Escolha um arquivo XLSX novo, sem sobrescrever arquivos existentes.')
@@ -230,6 +255,7 @@ def apply(p,output):
   styles={c:x.get('s','0') for c,x in b.cells(template).items() if c in set('ABCDEFGHIJKLMNOPQR')}
   rev=next((r for r in sorted(b.rows,reverse=True) if isinstance(b.get(r,'R'),(int,float)) and b.cells(r).get('R') is not None),None)
   if rev:styles['R']=b.cells(rev)['R'].get('s','0')
+  style_root,date_style,br_fmt=brazilian_styles(b.z.read('xl/styles.xml'))
   new=[]
   for item in items:
    r=item['destino']; fresh=item['status']=='NOVO'
@@ -246,6 +272,8 @@ def apply(p,output):
    for change in item['alteracoes']:
     c=change['coluna']; current=b.cells(r).get(c)
     style=styles[c] if fresh or current is None or (c in ('I','R') and BLANK(b.value(current))) else None
+    if c in ('I','R'):
+     style=date_style(style if style is not None else current.get('s','0') if current is not None else styles[c])
     write_cell(b,r,c,change['depois'],style)
   if new:
    end=max(new); dim=b.root.find(Q('dimension'))
@@ -263,11 +291,11 @@ def apply(p,output):
   for row in sorted(b.data.findall(Q('row')),key=lambda x:int(x.get('r'))):b.data.remove(row);b.data.append(row)
   calc=b.w.find(Q('calcPr'))
   if calc is not None:calc.set('fullCalcOnLoad','1');calc.set('forceFullCalc','1')
-  replacements={b.part:serialize(b.root),'xl/workbook.xml':serialize(b.w)}
+  replacements={b.part:serialize(b.root),'xl/workbook.xml':serialize(b.w),'xl/styles.xml':serialize(style_root)}
   fd,tmp=tempfile.mkstemp(suffix='.xlsx',dir=out.parent);os.close(fd)
   with ZipFile(tmp,'w') as z:
    for info in b.z.infolist():z.writestr(info,replacements.get(info.filename,b.z.read(info.filename)))
-  verify(dest,tmp,p,items,b.part)
+  verify(dest,tmp,p,items,b.part,serialize(style_root))
   if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash']:raise ValueError('Arquivo original mudou durante a gravação. Resultado descartado.')
   try:os.link(tmp,out)
   except OSError:
@@ -284,12 +312,13 @@ def apply(p,output):
   b.close()
   if tmp:Path(tmp).unlink(missing_ok=True)
 
-def verify(old,new,p,items,part):
+def verify(old,new,p,items,part,expected_styles):
  a=Book(old,'SUPRA');b=Book(new,'SUPRA')
  try:
   if b.z.testzip() or set(a.z.namelist())!=set(b.z.namelist()):raise ValueError('Pacote XLSX inválido.')
+  if b.z.read('xl/styles.xml')!=expected_styles:raise ValueError('Estilos de data não correspondem ao plano.')
   for n in a.z.namelist():
-   if n not in (part,'xl/workbook.xml') and a.z.read(n)!=b.z.read(n):raise ValueError('Componente não autorizado foi alterado: '+n)
+   if n not in (part,'xl/workbook.xml','xl/styles.xml') and a.z.read(n)!=b.z.read(n):raise ValueError('Componente não autorizado foi alterado: '+n)
   allowed={(i['destino'],c['coluna']):c['depois'] for i in items for c in i['alteracoes']}
   fresh={i['destino'] for i in items if i['status']=='NOVO'}
   for r in set(a.rows)|set(b.rows):
