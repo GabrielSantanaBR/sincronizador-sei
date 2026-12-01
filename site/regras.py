@@ -110,6 +110,7 @@ def plan_batch(inputs,dest,today=None):
  hashes={str(p):digest(p) for p in paths}
  if len(set(hashes.values()))!=len(hashes):raise ValueError('O mesmo conteúdo foi selecionado em mais de uma fonte.')
  dhash=digest(dest)
+ if dhash in hashes.values():raise ValueError('A planilha principal não pode ser usada como fonte.')
  b=Book(dest,'SUPRA');items=[];groups=defaultdict(list);pending=[];last=1;idx=defaultdict(set)
  try:
   if b.date1904 or [header(b.get(1,c)) for c in 'ABCDEFGHIJKLMNOPQR']!=list(map(header,TARGET)):raise ValueError('Estrutura SUPRA incompatível.')

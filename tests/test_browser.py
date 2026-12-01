@@ -1,0 +1,41 @@
+"""Exercise the real browser worker and download using synthetic workbooks."""
+import tempfile, threading
+from pathlib import Path
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from playwright.sync_api import sync_playwright, expect
+from openpyxl import load_workbook
+from test_rules import main_book, source, row, key
+
+def run():
+ root=Path(__file__).resolve().parents[1]
+ server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root/'site')))
+ threading.Thread(target=server.serve_forever,daemon=True).start()
+ try:
+  with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+   base=Path(tmp);master=base/'master.xlsx';c=base/'5.xlsx';d=base/'DEFOF.xlsx'
+   main_book(master);source(c,'5',[row(key(5),key(25),'INSTRUÇÃO'),row(key(50),key(51),'INSTRUÇÃO')]);source(d,'DEFOF',[row(key(5),key(25),'DEFESA'),row(key(50),key(51),'DEFESA')])
+   browser=p.chromium.launch(headless=True)
+   try:
+    page=browser.new_page(accept_downloads=True)
+    page.on('dialog',lambda dialog:dialog.accept())
+    page.on('console',lambda msg:print('Browser:',msg.text[:400]) if msg.type=='error' else None)
+    page.on('pageerror',lambda err:print('Page error:',err))
+    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    expect(page.locator('#status')).to_have_text('Pronto para analisar.',timeout=120000)
+    page.locator('#target').set_input_files(str(master))
+    page.locator('#sources input').nth(4).set_input_files(str(c))
+    page.locator('#sources input').nth(5).set_input_files(str(d))
+    page.locator('#analyze').click()
+    expect(page.locator('#preview')).to_be_visible(timeout=120000)
+    expect(page.locator('#rows tr')).to_have_count(4)
+    with page.expect_download(timeout=120000) as event:page.locator('#export').click()
+    out=base/'result.xlsx';event.value.save_as(str(out))
+    s=load_workbook(out)['SUPRA']
+    assert s['L6'].value=='DEFESA' and s['L7'].value=='DEFESA'
+    assert s['K7'].value=='5ª CPPAD' and s['G6'].value=='=1+1'
+    assert s['R6'].number_format=='dd/mm/yyyy'
+    print('Browser smoke test: analysis, DEFOF priority and validated XLSX download passed.')
+   finally:browser.close()
+ finally:server.shutdown()
+if __name__=='__main__':run()
