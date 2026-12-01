@@ -229,10 +229,7 @@ def brazilian_styles(raw):
   fmt=max({163}|used)+1;ET.SubElement(formats,Q('numFmt'),numFmtId=str(fmt),formatCode=code)
  formats.set('count',str(len(formats)))
  xfs=root.find(Q('cellXfs'))
- # Built-in date-only formats, including locale-dependent short date 14.
- for xf in xfs:
-  if xf.get('numFmtId') in ('14','15','16','17'):
-   xf.set('numFmtId',str(fmt));xf.set('applyNumberFormat','1')
+ # Existing style indices are immutable, including other worksheets.
  def date_style(style):
   index=int(style or '0');original=xfs[index]
   if original.get('numFmtId')==str(fmt):return str(index)
@@ -246,7 +243,8 @@ def apply(p,output):
  out=Path(output); src=Path(p['source']); dest=Path(p['dest'])
  if out.suffix.lower()!='.xlsx' or out.exists() or out.resolve() in (src.resolve(),dest.resolve()):raise ValueError('Escolha um arquivo XLSX novo, sem sobrescrever arquivos existentes.')
  if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash']:raise ValueError('Arquivos alterados após a prévia. Faça nova análise.')
- items=[i for i in p['items'] if i['status']!='CONFLITO']
+ if any(digest(path)!=h for path,h in p.get('sources',{}).items()):raise ValueError('Uma fonte mudou após a prévia.')
+ items=[i for i in p['items'] if i['status'] in ('NOVO','ATUALIZADO','SÓ REVISÃO')]
  if not items:raise ValueError('Nenhum registro válido para importar.')
  b=Book(dest,'SUPRA'); tmp=None
  try:
@@ -296,7 +294,7 @@ def apply(p,output):
   with ZipFile(tmp,'w') as z:
    for info in b.z.infolist():z.writestr(info,replacements.get(info.filename,b.z.read(info.filename)))
   verify(dest,tmp,p,items,b.part,serialize(style_root))
-  if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash']:raise ValueError('Arquivo original mudou durante a gravação. Resultado descartado.')
+  if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash'] or any(digest(path)!=h for path,h in p.get('sources',{}).items()):raise ValueError('Arquivo original mudou durante a gravação. Resultado descartado.')
   try:os.link(tmp,out)
   except OSError:
    created=False

@@ -31,6 +31,8 @@ HEADERS={
  'q':('ANOTAÇÕES',)}
 HEADERS={k:{canon(h) for h in v} for k,v in HEADERS.items()}
 def mapping(headers):
+ values={canon(v) for v in headers.values()}
+ if not values & HEADERS['a'] or not values & HEADERS['l']:return {}
  found={}
  for k,aliases in HEADERS.items():
   hits=[c for c,v in headers.items() if canon(v) in aliases]
@@ -133,6 +135,8 @@ def plan_batch(inputs,dest,today=None):
      if kind!='DEFOF' and commission(b.get(r,'K'))!=kind:warn(item,f'Linha {r}: comissão diferente ou não definida ({b.get(r,"K") or "sem comissão"}).')
     if not (a or d) or any(not valid_key(k) for k in (a,d) if k):
      conflict([item],'SEI ausente ou inválido.');continue
+    if kind!='DEFOF' and not BLANK(v.get('k')) and commission(v['k'])!=kind:
+     conflict([item],'Comissão informada na linha diverge da fonte selecionada.');continue
     found=p or q
     if len(found)>1:
      conflict([item],'SEI prioritário identifica várias linhas.');continue
@@ -184,6 +188,8 @@ def plan_batch(inputs,dest,today=None):
    groups[nextrow]=g;nextrow+=1
   for r,g in groups.items():
    fresh=r>last
+   if not fresh and any(i['tipo']=='DEFOF' and i not in g and i['status']=='CONFLITO' and any(x['linha']==r for x in i['encontrados']) for i in items):
+    conflict(g,'Existe conflito na fonte superior DEFOF para este processo; nenhuma alteração aplicada.');continue
    if len({i['tipo'] for i in g})!=len(g):
     conflict(g,'Mais de uma linha da mesma fonte identifica o processo; conferir duplicidade.');continue
    for i in g:i['destino']=r
