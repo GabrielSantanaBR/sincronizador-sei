@@ -172,8 +172,8 @@ def plan_batch(inputs,dest,today=None):
    components.append((keys,merged))
   nextrow=last+1
   # Assign new commission rows first; exclusive DEFOF additions come last.
- components.sort(key=lambda c:all(i['tipo']=='DEFOF' for i in c[1]))
- for keys,g in components:
+  components.sort(key=lambda c:all(i['tipo']=='DEFOF' for i in c[1]))
+  for keys,g in components:
    linked=set().union(*(alias_rows[k] for k in keys))
    if linked:
     conflict(g,'SEI coincide com identificador de outro registro já localizado; não será duplicado.')
