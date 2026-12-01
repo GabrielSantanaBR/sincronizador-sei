@@ -14,3 +14,6 @@ Settings > Pages > GitHub Actions. Workflow executa testes sintéticos antes de 
 
 ## Demonstração e histórico
 Acesso de demonstração no cliente, sem autenticação real. A verificação é pública e contornável; não use senha institucional. Histórico local por navegador, compartilhado entre os três usuários de teste no mesmo perfil de navegador. Registra exportações validadas e linhas, fontes, comissões, status e colunas, sem guardar SEI ou conteúdo das planilhas. Não é auditoria confiável nem prova de substituição do arquivo original. DEFOF é lida por último e gravada por último quando presente; nenhuma fonte individual é obrigatória.
+
+## Identificação de acesso
+Cada entrada de demonstração gera UUID de sessão, data/hora e IP fictício reservado para documentação (192.0.2.42). Não consulta IP real nem envia dados a terceiros. Sessão local expira após oito horas; recarregar a aba não cria nova entrada. A saída encerra o worker e limpa os dados de importação da interface. O histórico local não constitui trilha de auditoria segura.

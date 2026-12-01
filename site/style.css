@@ -94,3 +94,40 @@ footer { padding: 18px 0 30px; color: var(--muted); font-size: 12px; border-top:
 .history-entry .table-wrap { max-height:360px; }
 .history-filters { grid-template-columns:1fr 1fr;max-width:500px; }
 @media(max-width:640px){.history-heading{display:block}.history-heading button{margin-top:12px}.history-entry summary span{display:block;margin:4px 0 0 15px}.login-view{margin:32px auto 60px}}
+
+/* Refinements: a compact institutional sign-in and predictable small-screen layout. */
+body { min-height:100vh; }
+.signed-out { background:#f6f7f9; }
+.signed-out .top { background:#fff; }
+.signed-out main { max-width:1160px; margin:0 auto; min-height:calc(100vh - 61px); display:flex;flex-direction:column; }
+.signed-out footer { margin-top:auto; }
+.login-view { width:100%; max-width:380px; margin:clamp(35px,10vh,90px) auto 48px; padding:30px; background:#fff; border:1px solid var(--line); border-radius:8px; }
+.login-heading { margin-bottom:23px; }
+.login-kicker { display:block;color:var(--muted);font-size:12px;margin-bottom:7px; }
+.login-view h1 { font-size:24px; }
+.login-view form { margin:0; gap:6px; }
+.login-view input { padding:11px 12px; margin:0 0 12px; }
+.login-view #login-button { min-height:43px;margin-top:5px; }
+.password-field { position:relative;min-width:0; }
+.password-field input { padding-right:84px; }
+.password-field #toggle-password { position:absolute;right:5px;top:5px;background:transparent;color:var(--accent);border:0;font-size:12px;padding:7px;margin:0; }
+#login-error { margin:3px 0 0; font-size:12px; min-height:0; }
+#login-error:empty { display:none; }
+.demo-note { line-height:1.5;border-top:1px solid var(--line);padding-top:15px;margin-top:21px; }
+.account-info { display:flex;flex-direction:column;align-items:flex-end;line-height:1.35; }
+.account-info strong { font-weight:600;color:#252c34; }
+.account-info small { font-size:11px;color:var(--muted); }
+.tabs { margin-top:-8px; gap:24px; overflow-x:auto; }
+.tabs button { flex-shrink:0; white-space:nowrap; min-height:42px; }
+.access-current { padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:14px; }
+.access-current dl { display:grid;grid-template-columns:2fr 1fr 1.2fr 1fr;gap:15px;margin:15px 0 0; }
+.access-current dl div { min-width:0; }
+.access-current dt { color:var(--muted);font-size:12px;font-weight:500; }
+.access-current dd { margin:4px 0 0;overflow-wrap:anywhere;font-size:13px; }
+#access-message { font-size:12px; }
+.history-filters label { min-width:0; }
+.history-entry summary strong { overflow-wrap:anywhere; }
+#status:not(:empty),#export-status:not(:empty) { min-height:18px; }
+.upload:focus-within { background:#f7f9fb; }
+@media(max-width:640px){.account{gap:8px}.account-info small{font-size:10px}.brand{gap:8px}.brand small,.brand-divider{display:none}.login-view{margin:30px auto;padding:22px}.tabs{gap:17px}.tabs button{font-size:13px}.access-current dl{grid-template-columns:1fr 1fr}.history-filters label:first-child{grid-column:auto}.top-inner{flex-wrap:wrap}.actions button,.actions .download-link{min-height:42px}.history-heading h1{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
