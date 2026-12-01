@@ -295,8 +295,10 @@ def apply(p,output):
    for info in b.z.infolist():z.writestr(info,replacements.get(info.filename,b.z.read(info.filename)))
   verify(dest,tmp,p,items,b.part,serialize(style_root))
   if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash'] or any(digest(path)!=h for path,h in p.get('sources',{}).items()):raise ValueError('Arquivo original mudou durante a gravação. Resultado descartado.')
-  try:os.link(tmp,out)
-  except OSError:
+  try:
+   if __import__('sys').platform=='emscripten':raise NotImplementedError('MEMFS não oferece hard links')
+   os.link(tmp,out)
+  except (OSError,NotImplementedError,AttributeError):
    created=False
    try:
     with open(out,'xb') as f:

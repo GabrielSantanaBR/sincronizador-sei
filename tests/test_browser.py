@@ -29,7 +29,11 @@ def run():
     page.locator('#analyze').click()
     expect(page.locator('#preview')).to_be_visible(timeout=120000)
     expect(page.locator('#rows tr')).to_have_count(4)
-    with page.expect_download(timeout=120000) as event:page.locator('#export').click()
+    page.locator('#export').click()
+    try:expect(page.locator('#download-result')).to_be_visible(timeout=30000)
+    except AssertionError:
+     print('Export status:',page.locator('#status').inner_text(),page.locator('#export-status').inner_text(),flush=True);raise
+    with page.expect_download(timeout=30000) as event:page.locator('#download-result').click()
     out=base/'result.xlsx';event.value.save_as(str(out))
     s=load_workbook(out)['SUPRA']
     assert s['L6'].value=='DEFESA' and s['L7'].value=='DEFESA'
