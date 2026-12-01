@@ -69,3 +69,28 @@ footer { padding: 18px 0 30px; color: var(--muted); font-size: 12px; border-top:
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid #527c9e; outline-offset: 3px; }
 @media (max-width: 640px) { main { margin-top: 24px; padding: 0 18px; } .top-inner { padding: 14px 18px; } .privacy { display: none; } h1 { font-size: 25px; } .upload { grid-template-columns: 1fr; gap: 8px; } .filters { grid-template-columns: 1fr 1fr; } .filters label:first-child { grid-column: 1/-1; } .count { flex-basis: 33%; border: 0; padding: 5px 8px 10px 0; } .pagination { justify-content: center; } }
+
+.account { display:flex;align-items:center;gap:14px;font-size:13px;color:var(--muted); }
+.account button { padding:5px 12px;font-size:12px; }
+.login-view { max-width:380px;margin:60px auto 90px; }
+.login-view form { margin-top:24px;display:grid;gap:8px; }
+.login-view label { font-size:13px;font-weight:600; }
+.login-view input { margin-bottom:10px; }
+.login-view button { margin-top:6px; }
+#login-error { color:#a02e2e;min-height:18px; }
+.demo-note { font-size:12px;margin-top:20px; }
+.tabs { display:flex;gap:26px;border-bottom:1px solid var(--line);margin:-10px 0 28px; }
+.tabs button { padding:10px 0 12px;background:none;border:0;border-radius:0;color:var(--muted);font-weight:500;border-bottom:2px solid transparent; }
+.tabs button[aria-current="page"] { color:var(--accent);border-bottom-color:var(--accent);font-weight:600; }
+.tabs button:hover:not(:disabled) { background:none;color:var(--accent); }
+.history-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:20px; }
+.history-table { min-width:550px; }
+.total-row { font-weight:600;background:#f5f6f8; }
+.subtle,#history-message { font-size:12px; }
+.history-entry { border-bottom:1px solid var(--line);padding:12px 0;margin:0; }
+.history-entry summary { font-size:14px;color:#344353; }
+.history-entry summary span { display:inline-block;color:var(--muted);font-size:12px;margin-left:12px; }
+.history-entry p { margin:10px 0; }
+.history-entry .table-wrap { max-height:360px; }
+.history-filters { grid-template-columns:1fr 1fr;max-width:500px; }
+@media(max-width:640px){.history-heading{display:block}.history-heading button{margin-top:12px}.history-entry summary span{display:block;margin:4px 0 0 15px}.login-view{margin:32px auto 60px}}

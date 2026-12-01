@@ -244,7 +244,7 @@ def apply(p,output):
  if out.suffix.lower()!='.xlsx' or out.exists() or out.resolve() in (src.resolve(),dest.resolve()):raise ValueError('Escolha um arquivo XLSX novo, sem sobrescrever arquivos existentes.')
  if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash']:raise ValueError('Arquivos alterados após a prévia. Faça nova análise.')
  if any(digest(path)!=h for path,h in p.get('sources',{}).items()):raise ValueError('Uma fonte mudou após a prévia.')
- items=[i for i in p['items'] if i['status'] in ('NOVO','ATUALIZADO','SÓ REVISÃO')]
+ items=sorted((i for i in p['items'] if i['status'] in ('NOVO','ATUALIZADO','SÓ REVISÃO')),key=lambda i:i.get('tipo')=='DEFOF')
  if not items:raise ValueError('Nenhum registro válido para importar.')
  b=Book(dest,'SUPRA'); tmp=None
  try:

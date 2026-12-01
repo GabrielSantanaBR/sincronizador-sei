@@ -105,6 +105,8 @@ def plan_batch(inputs,dest,today=None):
  today=today or date.today();dest=Path(dest)
  if not inputs:raise ValueError('Selecione pelo menos uma fonte.')
  if len({k for k,p in inputs})!=len(inputs) or any(k not in SOURCES for k,p in inputs):raise ValueError('Fontes repetidas ou inválidas.')
+ # Always read commissions in order, then DEFOF, independently of upload order.
+ inputs=sorted(inputs,key=lambda x:6 if x[0]=='DEFOF' else int(x[0]))
  paths=[Path(p) for k,p in inputs]
  if len({p.resolve() for p in paths+[dest]})!=len(paths)+1:raise ValueError('Arquivos repetidos.')
  hashes={str(p):digest(p) for p in paths}
@@ -169,7 +171,9 @@ def plan_batch(inputs,dest,today=None):
     keys|=g[0];merged+=g[1];components.remove(g)
    components.append((keys,merged))
   nextrow=last+1
-  for keys,g in components:
+  # Assign new commission rows first; exclusive DEFOF additions come last.
+ components.sort(key=lambda c:all(i['tipo']=='DEFOF' for i in c[1]))
+ for keys,g in components:
    linked=set().union(*(alias_rows[k] for k in keys))
    if linked:
     conflict(g,'SEI coincide com identificador de outro registro já localizado; não será duplicado.')

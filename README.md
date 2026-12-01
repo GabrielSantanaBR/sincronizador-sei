@@ -11,3 +11,6 @@ Aplicativo estático, processamento local no navegador, sem upload das planilhas
 
 ## Publicação
 Settings > Pages > GitHub Actions. Workflow executa testes sintéticos antes de publicar. Confira a abertura do arquivo final no Excel antes do uso institucional.
+
+## Demonstração e histórico
+Acesso de demonstração no cliente, sem autenticação real. A verificação é pública e contornável; não use senha institucional. Histórico local por navegador, compartilhado entre os três usuários de teste no mesmo perfil de navegador. Registra exportações validadas e linhas, fontes, comissões, status e colunas, sem guardar SEI ou conteúdo das planilhas. Não é auditoria confiável nem prova de substituição do arquivo original. DEFOF é lida por último e gravada por último quando presente; nenhuma fonte individual é obrigatória.
