@@ -108,9 +108,21 @@ body { min-height:100vh; }
 .login-view form { margin:0; gap:6px; }
 .login-view input { padding:11px 12px; margin:0 0 12px; }
 .login-view #login-button { min-height:43px;margin-top:5px; }
-.password-field { position:relative;min-width:0; }
-.password-field input { padding-right:84px; }
-.password-field #toggle-password { position:absolute;right:5px;top:5px;background:transparent;color:var(--accent);border:0;font-size:12px;padding:7px;margin:0; }
+/* One password control: suppress the duplicate reveal/clear buttons in Edge. */
+#password::-ms-reveal { display:none; }
+#password::-ms-clear { display:none; }
+.password-field { display:flex;align-items:center;min-width:0;gap:4px;margin:0 0 12px;border:1px solid #d2d7dd;border-radius:4px;background:#fff; }
+.login-view .password-field input { flex:1;min-width:0;width:0;margin:0;border:0;background:transparent;padding:11px 12px;outline:none; }
+.password-field:focus-within { border-color:var(--accent);outline:2px solid #527c9e;outline-offset:2px; }
+.password-field #toggle-password { flex:0 0 auto;min-height:36px;min-width:68px;margin:3px 4px 3px 0;padding:6px 8px;background:transparent;color:var(--accent);border:0;border-radius:3px;font-size:12px;font-weight:600;text-align:center;white-space:nowrap; }
+.password-field #toggle-password:hover { background:#eef2f5; }
+.password-field #toggle-password:focus-visible { outline:2px solid #527c9e;outline-offset:-2px; }
+.login-view #username { min-height:44px; }
+.login-view input::placeholder { color:#78828e; }
+.login-view #login-button { min-height:44px; }
+.login-view #login-button:disabled { cursor:wait; }
+.login-view #login-error { overflow-wrap:anywhere; }
+@media (max-width:360px) { .login-view { padding:18px; } .password-field #toggle-password { min-width:62px;padding:6px; } }
 #login-error { margin:3px 0 0; font-size:12px; min-height:0; }
 #login-error:empty { display:none; }
 .demo-note { line-height:1.5;border-top:1px solid var(--line);padding-top:15px;margin-top:21px; }
