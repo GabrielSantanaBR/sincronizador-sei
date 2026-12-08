@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT=Path(__file__).resolve().parent/'site'
+if not ROOT.is_dir():ROOT=Path(__file__).resolve().parents[1]/'site'
 sys.path.insert(0,str(ROOT))
 from indicadores import inspect_workbook
 from regras import plan_batch, commission
@@ -123,6 +124,8 @@ def history(c):
 class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
  def list_directory(self,path):self.send_error(404);return None
+ def setup(self):
+  super().setup();self.connection.settimeout(90)
  def log_message(self,fmt,*args):
   # Avoid recording filenames, credentials, session tokens or query parameters.
   pass
@@ -134,12 +137,12 @@ class Handler(SimpleHTTPRequestHandler):
   self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(b)))
   if cookie:self.send_header('Set-Cookie',cookie)
   self.end_headers();self.wfile.write(b)
- def body(self):
+ def body(self,limit=MAX_BODY):
   if self.headers.get('Origin')!=ORIGIN:fail(403,'Origem não autorizada.')
   if self.headers.get('Content-Type','').split(';')[0]!='application/json':fail(415,'Formato de requisição inválido.')
   try:n=int(self.headers.get('Content-Length','0'))
   except ValueError:fail(400,'Tamanho inválido.')
-  if n<=0 or n>MAX_BODY:fail(413,'Lote acima do limite permitido.')
+  if n<=0 or n>limit:fail(413,'Lote acima do limite permitido.')
   try:
    obj=json.loads(self.rfile.read(n))
    if not isinstance(obj,dict):raise ValueError()
@@ -163,20 +166,21 @@ class Handler(SimpleHTTPRequestHandler):
  def login(self,body):
   name=body.get('user');password=body.get('password')
   if not isinstance(name,str) or not isinstance(password,str) or len(name)>40 or len(password)>150:fail(400,'Credenciais inválidas.')
-  name=name.strip().lower();key=token_hash(self.ip()+':'+name);t=int(time.time())
+  name=name.strip().lower();key=token_hash('ip:'+self.ip());account_key=token_hash('user:'+name);t=int(time.time())
   if not AUTH.acquire(False):fail(429,'Muitas tentativas. Tente novamente.')
   try:
    with db(True) as c:
     c.execute('DELETE FROM attempts WHERE until<=?',(t,))
-    a=c.execute('SELECT * FROM attempts WHERE key=?',(key,)).fetchone()
-    if a and a['n']>=5:fail(429,'Limite de tentativas. Tente novamente em 15 minutos.')
-    c.execute('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET n=n+1',(key,t+900))
+    for k,maximum in ((key,25),(account_key,8)):
+     a=c.execute('SELECT * FROM attempts WHERE key=?',(k,)).fetchone()
+     if a and a['n']>=maximum:fail(429,'Limite de tentativas. Tente novamente em 15 minutos.')
+    for k in (key,account_key):c.execute('INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET n=n+1',(k,t+900))
     u=c.execute('SELECT * FROM users WHERE name=?',(name,)).fetchone()
    got=phash(password,u['salt'] if u else '0'*32)
    if not u or not hmac.compare_digest(got,u['hash']):fail(401,'Usuário ou senha incorretos.')
    token=secrets.token_urlsafe(32);id='SEI-'+secrets.token_hex(16).upper()
    with db(True) as c:
-    c.execute('DELETE FROM attempts WHERE key=?',(key,))
+    c.execute('DELETE FROM attempts WHERE key=?',(account_key,))
     c.execute('INSERT INTO sessions VALUES(?,?,?,?,?,?,?,NULL)',(token_hash(token),id,name,t,now(),t+TTL,self.ip()))
     event(c,name,'login')
     s=c.execute('SELECT s.*,u.role FROM sessions s JOIN users u ON u.name=s.user WHERE id=?',(id,)).fetchone()
@@ -215,9 +219,9 @@ class Handler(SimpleHTTPRequestHandler):
  def do_POST(self):
   path=urlsplit(self.path).path
   try:
-   if path=='/api/login':return self.login(self.body())
+   if path=='/api/login':return self.login(self.body(8192))
    with db() as c:s=self.session(c)
-   body=self.body()
+   body=self.body(MAX_BODY if path in ('/api/version','/api/commit') else 16384)
    if path=='/api/logout':
     with db(True) as c:
      c.execute('UPDATE sessions SET ended=? WHERE id=?',(now(),s['id']));event(c,s['user'],'logout')
