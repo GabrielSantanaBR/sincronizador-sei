@@ -11,3 +11,5 @@ Etapa de homologação, não conexão ativa ao banco ou OneDrive.
 - Não publicar dados reais, tokens, IDs de arquivos institucionais ou exportações no repositório público. Login atual é demonstrativo.
 
 Antes de produção: homologar formatos das cinco CPPAD e DEFOF, fases, sindicâncias, concorrência e Excel Online. Definir autorização institucional, registro oficial e retenção. Nenhuma migração ou carga real executada.
+
+O relatório local agora inclui `manifest` com `schema_version`, `rule_version`, `target_sha256`, `source_sha256`, `review_date` e `batch_id` determinístico. `items` é a prévia, não uma autorização de escrita. Um serviço futuro deve verificar todos os dados de novo, derivar a identidade do operador da sessão e rejeitar versão divergente. A data brasileira formatada para apresentação não substitui `review_date` ISO do manifesto.

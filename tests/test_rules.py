@@ -118,4 +118,17 @@ class Rules(unittest.TestCase):
   self.assertEqual({x['coluna']:x['depois'] for x in a['alteracoes']}['A'],key(99))
   self.assertEqual({x['coluna']:x['depois'] for x in a['alteracoes']}['H'],key(98))
 
+ def test_fourth_footnotes_and_manifest(self):
+  k,p=self.src('4',[row(key(4),key(24),'INSTRUÇÃO'),row('[12 sindicância] vide abaixo',key(97),'INSTRUÇÃO')])
+  w=load_workbook(p);s=w.active
+  s.append(['Ref. 4 Sind ->','lista de referências'])
+  s.append(['[12 sindicância] vide abaixo','lista de referências'])
+  w.save(p)
+  plan=plan_batch([(k,p)],self.master,self.today)
+  self.assertEqual(len(plan['items']),2)
+  self.assertEqual(plan['items'][1]['status'],'CONFLITO')
+  self.assertEqual(plan['manifest']['target_sha256'],digest(self.master))
+  self.assertEqual(plan['manifest']['source_sha256'],{'4':digest(p)})
+  self.assertEqual(plan['manifest']['batch_id'],plan_batch([(k,p)],self.master,self.today)['manifest']['batch_id'])
+
 if __name__=='__main__':unittest.main()

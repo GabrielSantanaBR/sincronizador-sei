@@ -111,6 +111,9 @@ def read_input(path,kind):
      if x is not None and (x.get('t')=='e' or x.find(Q('f')) is not None):raise ValueError(f'{SOURCES[kind]}: fórmula ou erro na linha {r}, coluna {c}.')
      v[k]=b.value(x)
     if b.date1904 and isinstance(v.get('i'),(int,float)):v['i']+=1462
+    # Numbered empty rows and explicit explanatory footnotes are not processes.
+    # An aggregate label on an actual process row remains visible as a conflict.
+    if kind=='4' and BLANK(v.get('d')) and BLANK(v.get('l')) and re.fullmatch(r'(?:REF \d+ SIND|\d+ SINDICANCIAS? VIDE ABAIXO)',canon(v.get('a'))):continue
     if any(not BLANK(v.get(k)) for k in ('a','d')):rows.append((r,v))
   finally:b.close()
  else:raise ValueError('Formato de origem não suportado.')
@@ -158,7 +161,7 @@ def plan_batch(inputs,dest,today=None):
     for r in sorted(p|q):
      if kind!='DEFOF' and commission(b.get(r,'K'))!=kind:warn(item,f'Linha {r}: comissão diferente ou não definida ({b.get(r,"K") or "sem comissão"}).')
     if not (a or d) or any(not valid_key(k) for k in (a,d) if k):
-     conflict([item],'SEI ausente ou inválido.');continue
+     conflict([item],'SEI ausente, inválido ou agregado; conferir sindicâncias e referências antes de vincular.');continue
     if kind!='DEFOF' and not BLANK(v.get('k')) and commission(v['k'])!=kind:
      conflict([item],'Comissão informada na linha diverge da fonte selecionada.');continue
     found=p or q
@@ -281,4 +284,7 @@ def plan_batch(inputs,dest,today=None):
  for i in items:i.pop('v',None)
  if digest(dest)!=dhash or any(digest(p)!=h for p,h in hashes.items()):raise ValueError('Arquivos mudaram durante análise.')
  first=str(paths[0])
- return {'source':first,'source_hash':hashes[first],'sources':hashes,'dest':str(dest),'dest_hash':dhash,'last':last,'items':items,'date':today.isoformat()}
+ batch_sources={kind:hashes[str(Path(path))] for kind,path in inputs}
+ manifest={'schema_version':1,'rule_version':'lote-v2','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat()}
+ manifest['batch_id']=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+ return {'manifest':manifest,'source':first,'source_hash':hashes[first],'sources':hashes,'dest':str(dest),'dest_hash':dhash,'last':last,'items':items,'date':today.isoformat()}

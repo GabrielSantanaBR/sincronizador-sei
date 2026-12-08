@@ -18,3 +18,5 @@ Acesso de demonstração no cliente, sem autenticação real. A verificação é
 
 ## Identificação de acesso
 Cada entrada de demonstração gera UUID de sessão, data/hora e IP fictício reservado para documentação (192.0.2.42). Não consulta IP real nem envia dados a terceiros. Sessão local expira após oito horas; recarregar a aba não cria nova entrada. A saída encerra o worker e limpa os dados de importação da interface. O histórico local não constitui trilha de auditoria segura.
+
+O relatório JSON inclui manifesto versionado: hash do destino, hashes das fontes por comissão, data e identificador determinístico do lote. O arquivo é baixado localmente; não é enviado a servidores pelo aplicativo. Linhas explicativas de sindicâncias não contam como processos independentes.
