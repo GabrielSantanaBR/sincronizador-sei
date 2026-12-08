@@ -29,6 +29,8 @@ jobs:
         run: python scripts/runtime.py
       - name: Check code
         run: python -m py_compile site/sincronizador.py site/regras.py && node --check site/app.js && node --check site/worker.js && node --check site/painel.js
+      - name: Generate versioned entry and assets
+        run: python scripts/release.py
       - name: Browser test dependencies
         run: python -m pip install playwright && python -m playwright install --with-deps chromium
       - name: Browser end-to-end test
@@ -40,3 +42,23 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify published entry
+        run: |
+          python - <<'PY'
+          import urllib.request, time
+          base='https://gabrielsantanabr.github.io/sincronizador-sei/'
+          for attempt in range(12):
+              try:
+                  with urllib.request.urlopen(base+'atualizar-v12.html',timeout=15) as response:
+                      html=response.read().decode()
+                  with urllib.request.urlopen(base+'style-v12.css',timeout=15) as response:
+                      css=response.read().decode()
+                  assert 'SUPRA · v12' in html and 'style-v12.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html
+                  assert '.file-zone' in css and '.upload-workspace' in css
+                  print('Public release v12 verified')
+                  break
+              except Exception as exc:
+                  print('Public check:',exc)
+                  if attempt==11: raise
+                  time.sleep(10)
+          PY

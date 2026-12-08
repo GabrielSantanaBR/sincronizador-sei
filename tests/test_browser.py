@@ -21,7 +21,8 @@ def run():
     page.on('dialog',lambda dialog:dialog.accept())
     page.on('console',lambda msg:print('Browser:',msg.text[:400]) if msg.type=='error' else None)
     page.on('pageerror',lambda err:print('Page error:',err))
-    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    page.goto(f'http://127.0.0.1:{server.server_port}/atualizar-v12.html')
+    expect(page.locator('.brand small')).to_contain_text('v12')
     expect(page.locator('#workspace')).not_to_be_visible()
     page.set_viewport_size({'width':375,'height':740})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -51,6 +52,8 @@ def run():
     session_id=page.locator('#current-id').inner_text()
     assert session_id.startswith('SEI-')
     page.locator('#tab-import').click()
+    assert page.locator('#sources .file-zone').count()==6
+    assert page.locator('#sources').evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length") == 3
     page.locator('#target').set_input_files(str(master))
     expect(page.locator('#master-slot')).to_have_class('upload master selected')
     expect(page.locator('#target-name')).to_have_text('master.xlsx')
