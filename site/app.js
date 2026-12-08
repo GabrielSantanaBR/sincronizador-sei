@@ -6,11 +6,49 @@ let worker,ready=false,busy=false,plan=null,page=0,revision=0,resultUrl=null,wat
 function stopWatch(){if(watchdog)clearTimeout(watchdog);watchdog=null;}
 function armWatch(ms){stopWatch();const active=worker;watchdog=setTimeout(()=>{if(worker!==active)return;active?.terminate();worker=null;ready=false;busy=false;controls();status('Tempo limite excedido. Use Limpar e tente novamente.',true);$('export-status').textContent='Operação interrompida sem alterar os originais.';},ms);}
 function node(tag,text,parent,cls){const el=document.createElement(tag);el.textContent=text;parent.append(el);if(cls)el.className=cls;return el;}
-for(const k of kinds){const wrap=node('label','',$('sources'),'upload'+(k==='DEFOF'?' superior':''));const body=node('span','',wrap);node('strong',label(k),body);const name=node('small','Nenhum arquivo',body);const inp=node('input','',wrap);inp.setAttribute('aria-label','Selecionar '+label(k));inp.type='file';inp.accept=k==='4'?'.xlsx':'.xls,.xlsx';inputs[k]=inp;inp.onchange=()=>{name.textContent=inp.files[0]?.name||'Nenhum arquivo';wrap.classList.toggle('selected',!!inp.files.length);invalidate();};}
+const slotControls=[];
+function bindSlot(wrap,inp,name,empty,description){
+ const zone=wrap.querySelector('.file-zone'), action=wrap.querySelector('.file-action'), remove=wrap.querySelector('.file-remove');
+ let dragDepth=0;
+ function sync(){
+  const f=inp.files[0];wrap.classList.toggle('selected',!!f);name.textContent=f?f.name:empty;
+  name.title=f?f.name:'';action.textContent=f?'Trocar':'Selecionar arquivo';
+  remove.hidden=!f;invalidate();
+ }
+ inp.onchange=sync;
+ remove.onclick=()=>{if(busy)return;inp.value='';sync();inp.focus();};
+ const accepts=f=>inp.accept.split(',').some(ext=>f.name.toLowerCase().endsWith(ext));
+ zone.addEventListener('dragenter',e=>{e.preventDefault();if(!busy){dragDepth++;wrap.classList.add('dragging');}});
+ zone.addEventListener('dragover',e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect=busy?'none':'copy';});
+ zone.addEventListener('dragleave',e=>{e.preventDefault();dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)wrap.classList.remove('dragging');});
+ zone.addEventListener('drop',e=>{
+  e.preventDefault();dragDepth=0;wrap.classList.remove('dragging');if(busy)return;
+  const files=e.dataTransfer?.files;
+  if(files?.length!==1){status('Selecione um arquivo por fonte.',true);return;}
+  if(!accepts(files[0])){status(description+': formato inválido. Use '+inp.accept.toUpperCase()+'.',true);return;}
+  if(files[0].size>MAX){status('Arquivo acima de 30 MB.',true);return;}
+  try{const transfer=new DataTransfer();transfer.items.add(files[0]);inp.files=transfer.files;sync();}
+  catch{status('Não foi possível receber o arquivo. Use Selecionar arquivo.',true);}
+ });
+ slotControls.push({remove,wrap});
+}
+for(const k of kinds){
+ const wrap=node('div','',$('sources'),'upload source-slot'+(k==='DEFOF'?' superior':''));
+ const zone=node('label','',wrap,'file-zone');
+ node('span','',zone,'file-icon').setAttribute('aria-hidden','true');
+ const body=node('span','',zone,'file-copy');node('strong',label(k),body);
+ const empty=k==='4'?'XLSX': 'XLS / XLSX';
+ const name=node('span',empty,body,'file-name');
+ node('span','Selecionar arquivo',zone,'file-action');
+ const inp=node('input','',zone);inp.id='source-'+k;zone.htmlFor=inp.id;inp.setAttribute('aria-label','Selecionar '+label(k));inp.type='file';inp.accept=k==='4'?'.xlsx':'.xls,.xlsx';inputs[k]=inp;
+ const remove=node('button','×',wrap,'file-remove');remove.type='button';remove.setAttribute('aria-label','Remover '+label(k));remove.hidden=true;
+ bindSlot(wrap,inp,name,empty,label(k));
+}
+bindSlot($('master-slot'),target,$('target-name'),'XLSX · Aba SUPRA','Planilha principal');
 function selected(){return kinds.filter(k=>inputs[k].files.length).map(k=>[k,inputs[k].files[0]]);}
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 function valid(){return plan?.items.some(i=>['NOVO','ATUALIZADO','SÓ REVISÃO'].includes(i.status));}
-function controls(){$('selection-count').textContent=selected().length+'/6';target.closest('.upload').classList.toggle('selected',!!target.files.length);analyze.disabled=!ready||busy||!selected().length||!target.files.length;exp.disabled=busy||!valid();target.disabled=busy;for(const i of Object.values(inputs))i.disabled=busy;}
+function controls(){$('selection-count').textContent=selected().length+'/6';target.closest('.upload').classList.toggle('selected',!!target.files.length);analyze.disabled=!ready||busy||!selected().length||!target.files.length;exp.disabled=busy||!valid();target.disabled=busy;for(const i of Object.values(inputs))i.disabled=busy;for(const s of slotControls){s.remove.disabled=busy;s.wrap.classList.toggle('locked',busy);}}
 function clearDownload(){if(resultUrl)URL.revokeObjectURL(resultUrl);resultUrl=null;const link=$('download-result');link.hidden=true;link.removeAttribute('href');$('export-status').textContent='';}
 function invalidate(){clearDownload();revision++;plan=null;$('preview').hidden=true;$('rows').replaceChildren();$('counts').replaceChildren();$('change-summary').textContent='';$('search').value='';$('source-filter').replaceChildren(new Option('Todas',''));controls();}
 function stopSession(){stopWatch();worker?.terminate();worker=null;ready=false;busy=false;target.value='';target.onchange();for(const i of Object.values(inputs)){i.value='';i.onchange();}invalidate();}
@@ -21,7 +59,6 @@ function render(){const counts=$('counts');counts.replaceChildren();for(const [k
 function renderRows(){if(!plan)return;const body=$('rows');body.replaceChildren();const f=$('filter').value,k=$('source-filter').value,search=$('search').value.replace(/\s/g,'').toUpperCase();const items=plan.items.filter(i=>(!f||(f==='AVISO'?i.avisos.length:i.status===f))&&(!k||i.tipo===k)&&(!search||[i.sei,i.alternativo,i.origem,i.destino,...i.encontrados.map(x=>x.linha)].some(x=>String(x??'').replace(/\s/g,'').toUpperCase().includes(search))));const pages=Math.max(1,Math.ceil(items.length/PAGE));page=Math.min(page,pages-1);for(const i of items.slice(page*PAGE,(page+1)*PAGE)){const tr=node('tr','',body);let td=node('td','',tr);node('small',i.fonte,td);node('strong',i.sei||'(sem SEI)',td);if(i.alternativo)node('small','Alt. '+i.alternativo,td);td=node('td','',tr);node('span','Origem '+i.origem,td);node('strong','SUPRA '+(i.destino??'—'),td);node('td',i.comissao||'—',tr);td=node('td','',tr);node('span',i.status,td,'pill '+({'NOVO':'green','ATUALIZADO':'blue','SÓ REVISÃO':'neutral','SEM ALTERAÇÃO':'neutral','SUBSTITUÍDO':'neutral','CONFLITO':'red'}[i.status]||''));td=node('td','',tr);node('div',i.motivo,td);for(const w of i.avisos)node('p',w,td,'warning');if(i.encontrados.length){const d=node('details','',td);node('summary','Linhas encontradas ('+i.encontrados.length+')',d);for(const m of i.encontrados)node('div',m.linha+' · '+m.comissao+' · '+m.chave,d);}if(i.alteracoes.length){const d=node('details','',td);node('summary',i.alteracoes.length+' alteração(ões)',d);const dl=node('dl','',d);for(const a of i.alteracoes){node('dt',a.campo,dl);node('dd',display(a.antes,a.coluna)+' → '+display(a.depois,a.coluna),dl);}}}if(!items.length){const tr=node('tr','',body);const td=node('td','Nenhum registro para este filtro.',tr);td.colSpan=5;}$('page').textContent='Página '+(page+1)+' de '+pages+' · '+items.length+' registro(s)';$('prev').disabled=page===0;$('next').disabled=page>=pages-1;}
 function localDate(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').reduce((o,p)=>(o[p.type]=p.value,o),{});}
 function download(data,name,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-target.onchange=()=>{$('target-name').textContent=target.files[0]?.name||'Nenhum arquivo';invalidate();};
 analyze.onclick=async()=>{if(!ready||busy||!target.files.length||!selected().length)return;invalidate();const t=target.files[0],s=selected();if(!t.name.toLowerCase().endsWith('.xlsx')||s.some(([k,f])=>k==='4'?!/\.xlsx$/i.test(f.name):!/\.(xls|xlsx)$/i.test(f.name)))return status('Formato inválido. Destino e 4ª CPPAD: XLSX.',true);const all=[t,...s.map(x=>x[1])];if(all.some(f=>f.size>MAX)||all.reduce((n,f)=>n+f.size,0)>MAXTOTAL)return status('Limite de 30 MB por arquivo e 90 MB por sessão.',true);busy=true;controls();status('Consolidando fontes e verificando SEIs…');const token=revision;try{const buffer=await t.arrayBuffer(),sources=await Promise.all(s.map(async([kind,f])=>({kind,extension:f.name.split('.').pop().toLowerCase(),buffer:await f.arrayBuffer()})));if(token!==revision||!worker)return;armWatch(180000);const d=localDate();worker.postMessage({type:'analyze',target:buffer,sources,date:[d.year,d.month,d.day].join('-')},[buffer,...sources.map(s=>s.buffer)]);}catch(e){if(token!==revision)return;stopWatch();busy=false;controls();status(e.message,true);}};
 exp.onclick=()=>{if(!valid()||busy)return;const n=plan.items.filter(i=>i.status==='CONFLITO').length,w=plan.items.filter(i=>i.avisos.length).length;if((n||w)&&!confirm(n+' bloqueado(s) e '+w+' registro(s) com aviso. Exportar somente os registros autorizados?'))return;clearDownload();busy=true;controls();$('export-status').textContent='Gerando e validando arquivo…';status('Gravando e validando a integridade da cópia…');armWatch(180000);worker.postMessage({type:'export'});};
 $('reset').onclick=()=>{if(busy&&!confirm('Cancelar a operação atual? Os originais não serão alterados.'))return;target.value='';target.onchange();for(const i of Object.values(inputs)){i.value='';i.onchange();}start();};for(const id of ['filter','source-filter','search'])$(id).addEventListener(id==='search'?'input':'change',()=>{page=0;renderRows();});$('prev').onclick=()=>{page--;renderRows();};$('next').onclick=()=>{page++;renderRows();};$('report').onclick=()=>{if(plan)download(JSON.stringify(plan,null,2),'relatorio_SEI_'+brDate(plan.date,'-')+'.json','application/json');};document.addEventListener('sei:login',()=>start());document.addEventListener('sei:logout',()=>stopSession());
