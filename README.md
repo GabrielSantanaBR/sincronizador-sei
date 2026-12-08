@@ -4,8 +4,9 @@ Aplicativo estático, processamento local no navegador, sem upload das planilhas
 
 ## Regras
 - Busca primeiro SEI nas colunas A/H, fallback segundo, sem espaços. Reporta todas as linhas encontradas e protege duplicidades ambíguas.
-- Comissão de origem deve coincidir com CPPAD do destino, salvo DEFOF, que é a fonte superior de fase. Não muda a comissão existente. Avisos precisam ser conferidos.
-- Existentes: somente fase (se diferente) e data de revisão. Inclusões: campos correspondentes, comissão, data, ao final. DEFOF vence fase não vazia de qualquer comissão no mesmo lote. Novo processo exclusivo DEFOF requer comissão identificada.
+- Comissão de origem deve coincidir com CPPAD do destino quando cadastrada; não substitui uma comissão preenchida. Na 2ª/3ª/4ª CPPAD, preenche dados faltantes com correspondência comprovada. Duplicidade só é desambiguada por comissão e data de instauração exatas e únicas. Avisos precisam ser conferidos.
+- Existentes: fase, revisão e preenchimento seguro de H/I/K na 2ª/3ª/4ª CPPAD; preserva campos divergentes. Inclusões ao final. DEFOF vence fase não vazia de qualquer comissão no mesmo lote, nunca um lote anterior. Novo processo exclusivo DEFOF requer comissão identificada.
+- 4ª CPPAD: somente XLSX abaixo do último separador vermelho vazio, confirmado pelo estilo real. Sem separador reconhecido, bloqueia a importação. `finalizado Comissão` não significa PAD finalizado: preserva a fase existente e aponta aviso; novos processos com essa fase ficam bloqueados. SEIs agregados continuam pendentes de revisão.
 - Formatos por cabeçalho, não por posição. DEFOF real ainda precisa de homologação: cabeçalhos não reconhecidos ou ambíguos bloqueiam a análise. Não usar dados oficiais no repositório.
 - Exporta nova cópia, verifica componentes XLSX e células não autorizadas. Datas gravadas no padrão dd/mm/aaaa; estilos antigos não são reformatados globalmente para preservar as demais abas.
 
@@ -17,3 +18,11 @@ Acesso de demonstração no cliente, sem autenticação real. A verificação é
 
 ## Identificação de acesso
 Cada entrada de demonstração gera UUID de sessão, data/hora e IP fictício reservado para documentação (192.0.2.42). Não consulta IP real nem envia dados a terceiros. Sessão local expira após oito horas; recarregar a aba não cria nova entrada. A saída encerra o worker e limpa os dados de importação da interface. O histórico local não constitui trilha de auditoria segura.
+
+O relatório JSON inclui manifesto versionado: hash do destino, hashes das fontes por comissão, data e identificador determinístico do lote. O arquivo é baixado localmente; não é enviado a servidores pelo aplicativo. Linhas explicativas de sindicâncias não contam como processos independentes.
+
+Repetir um lote no mesmo dia sem alterações reais retorna SEM ALTERAÇÃO. Novos registros bloqueados não reservam linhas. Comissões distintas não podem assumir o mesmo registro sem comissão. Relatórios JSON (valores canônicos) e CSV (visualização protegida contra fórmulas) são baixados localmente.
+
+Fases fora do catálogo reconhecido são bloqueadas (não confundir proposta ou resultado com fase). O teste de navegador confere responsividade da prévia, manifesto JSON e download CSV.
+
+Central de pendências: lista referências de grupos da 4ª CPPAD com correspondências na coluna A, sem mesclar ou criar sindicâncias automaticamente. Duplicidade ambígua permite escolha justificada somente entre linhas elegíveis da mesma comissão; o motor recalcula toda a prévia e preserva a prioridade DEFOF. O dashboard usa dados da planilha antes da importação e histórico local; não representa banco institucional nem produtividade individual. Decisões e referências ficam na sessão e relatório JSON, não no histórico persistente.
