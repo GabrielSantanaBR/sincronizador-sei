@@ -44,7 +44,7 @@
  function render(){
   if(!user)return;
   const entries=filtered(),allRows=entries.flatMap(e=>e.rows),s=stats(allRows),totals=el('history-totals');totals.replaceChildren();
-  for(const [name,value] of [['Exportações',entries.length],['Novos',s.new],['Fase alterada',s.changed],['Só revisão',s.review],['Total gravado',s.written],['Bloqueados',s.blocked]]){const d=n('div','',totals,'count');n('strong',String(value),d);n('span',name,d);}
+  for(const [name,value] of [['Exportações',entries.length],['Novos',s.new],['Dados alterados',s.changed],['Só revisão',s.review],['Total gravado',s.written],['Bloqueados',s.blocked]]){const d=n('div','',totals,'count');n('strong',String(value),d);n('span',name,d);}
   const ct=el('history-commissions');ct.replaceChildren();
   for(const k of ['1','2','3','4','5','?']){const a=stats(allRows.filter(r=>r.commission===k));tableRow(ct,[k==='?'?'Não definida':label(k),a.new,a.changed,a.review,a.written]);}
   tableRow(ct,['Total',s.new,s.changed,s.review,s.written]).className='total-row';
@@ -52,7 +52,7 @@
   for(const k of sources){const a=allRows.filter(r=>r.source===k),b=stats(a);tableRow(st,[label(k),entries.filter(e=>e.sources.includes(k)).length,a.length,b.written,b.consolidated,b.blocked]);}
   const list=el('history-list');list.replaceChildren();
   el('history-message').textContent=storageError||(!entries.length?'Nenhuma exportação registrada.':'');
-  for(const e of entries){const d=n('details','',list,'history-entry');const a=stats(e.rows);const summary=n('summary','',d);n('strong',dateText(e.time)+' · '+e.user,summary);n('span',a.written+' gravado(s) · '+e.sources.map(label).join(', '),summary);n('p','Sessão: '+(e.sessionId||'Não registrada')+' · IP (amostra): '+(e.ipSample||'—'),d,'subtle');const p=n('p',a.new+' novo(s), '+a.changed+' fase(s) alterada(s), '+a.review+' revisão(ões), '+a.blocked+' bloqueado(s), '+a.consolidated+' consolidado(s).',d);const wrap=n('div','',d,'table-wrap');const t=n('table','',wrap,'history-table');const head=n('thead','',t);const tr=n('tr','',head);for(const x of ['Fonte','Comissão','Linha origem','Linha SUPRA','Situação','Colunas gravadas'])n('th',x,tr);const body=n('tbody','',t);for(const r of e.rows)tableRow(body,[label(r.source),r.commission==='?'?'Não definida':label(r.commission),r.origin??'—',r.destination??'—',r.status,r.columns.join(', ')||'—']);}
+  for(const e of entries){const d=n('details','',list,'history-entry');const a=stats(e.rows);const summary=n('summary','',d);n('strong',dateText(e.time)+' · '+e.user,summary);n('span',a.written+' gravado(s) · '+e.sources.map(label).join(', '),summary);n('p','Sessão: '+(e.sessionId||'Não registrada')+' · IP (amostra): '+(e.ipSample||'—'),d,'subtle');const p=n('p',a.new+' novo(s), '+a.changed+' registro(s) alterado(s), '+a.review+' revisão(ões), '+a.blocked+' bloqueado(s), '+a.consolidated+' consolidado(s).',d);const wrap=n('div','',d,'table-wrap');const t=n('table','',wrap,'history-table');const head=n('thead','',t);const tr=n('tr','',head);for(const x of ['Fonte','Comissão','Linha origem','Linha SUPRA','Situação','Colunas gravadas'])n('th',x,tr);const body=n('tbody','',t);for(const r of e.rows)tableRow(body,[label(r.source),r.commission==='?'?'Não definida':label(r.commission),r.origin??'—',r.destination??'—',r.status,r.columns.join(', ')||'—']);}
   el('history-export').disabled=!entries.length;
  }
  el('history-user').onchange=el('history-source').onchange=render;

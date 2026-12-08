@@ -131,4 +131,24 @@ class Rules(unittest.TestCase):
   self.assertEqual(plan['manifest']['source_sha256'],{'4':digest(p)})
   self.assertEqual(plan['manifest']['batch_id'],plan_batch([(k,p)],self.master,self.today)['manifest']['batch_id'])
 
+ def test_two_commissions_cannot_claim_empty_owner(self):
+  w=load_workbook(self.master);s=w['SUPRA'];s['K3']=None;w.save(self.master)
+  plan=plan_batch([self.src('2',[row(key(2))]),self.src('3',[row(key(2))])],self.master,self.today)
+  self.assertTrue(all(x['status']=='CONFLITO' for x in plan['items']))
+ def test_same_day_noop_and_missing_identifier(self):
+  s=self.src('2',[row(key(2),key(22),'INSTRUÇÃO')])
+  plan=plan_batch([s],self.master,self.today)
+  out=self.p/'result.xlsx';apply(plan,out)
+  again=plan_batch([s],out,self.today)['items'][0]
+  self.assertEqual(again['status'],'SEM ALTERAÇÃO');self.assertEqual(again['alteracoes'],[])
+  s=self.src('2',[row(None,None,'DEFESA')])
+  self.assertEqual(plan_batch([s],out,self.today)['items'][0]['status'],'CONFLITO')
+ def test_blocked_insert_does_not_leave_gap(self):
+  plan=plan_batch([self.src('4',[row(key(99),key(98),'finalizado Comissão'),row(key(97),key(96),'DEFESA')])],self.master,self.today)
+  self.assertEqual(plan['items'][0]['status'],'CONFLITO')
+  self.assertIsNone(plan['items'][0]['destino'])
+  self.assertEqual(plan['items'][1]['destino'],7)
+  out=self.p/'result.xlsx';apply(plan,out)
+  self.assertEqual(load_workbook(out)['SUPRA']['A7'].value,key(97))
+
 if __name__=='__main__':unittest.main()

@@ -17,3 +17,7 @@ jobs:
       - run: python -m pip install lxml xlrd openpyxl
       - run: python tests/test_rules.py
       - run: python -m py_compile site/sincronizador.py site/regras.py && node --check site/app.js
+      - run: node --check site/worker.js && node --check site/painel.js
+      - run: python scripts/runtime.py
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - run: python tests/test_browser.py

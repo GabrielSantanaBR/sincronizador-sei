@@ -114,7 +114,7 @@ def read_input(path,kind):
     # Numbered empty rows and explicit explanatory footnotes are not processes.
     # An aggregate label on an actual process row remains visible as a conflict.
     if kind=='4' and BLANK(v.get('d')) and BLANK(v.get('l')) and re.fullmatch(r'(?:REF \d+ SIND|\d+ SINDICANCIAS? VIDE ABAIXO)',canon(v.get('a'))):continue
-    if any(not BLANK(v.get(k)) for k in ('a','d')):rows.append((r,v))
+    if any(not BLANK(v.get(k)) for k in ('a','d','l')):rows.append((r,v))
   finally:b.close()
  else:raise ValueError('Formato de origem não suportado.')
  # A fonte é escolhida pelo operador; títulos inequívocos inconsistentes são bloqueados.
@@ -228,6 +228,8 @@ def plan_batch(inputs,dest,today=None):
    fresh=r>last
    if not fresh and any(i['tipo']=='DEFOF' and i not in g and i['status']=='CONFLITO' and any(x['linha']==r for x in i['encontrados']) for i in items):
     conflict(g,'Existe conflito na fonte superior DEFOF para este processo; nenhuma alteração aplicada.');continue
+   if len({i['tipo'] for i in g if i['tipo']!='DEFOF'})>1:
+    conflict(g,'Comissões diferentes apontam para o mesmo registro; conferir atribuição.');continue
    if len({i['tipo'] for i in g})!=len(g):
     conflict(g,'Mais de uma linha da mesma fonte identifica o processo; conferir duplicidade.');continue
    for i in g:i['destino']=r
@@ -252,7 +254,9 @@ def plan_batch(inputs,dest,today=None):
       if not BLANK(val):changes[c]=dateval(val) if c=='I' else str(val).strip()
     if not fresh and base['tipo'] in ('2','3','4'):
      original,inst=(base['sei'],base['alternativo']) if base['tipo'] in ('2','4') else (base['alternativo'],base['sei'])
-     if BLANK(old['K']):changes['K']=SOURCES[base['tipo']]
+     if BLANK(old['K']):
+      changes['K']=SOURCES[base['tipo']]
+      for i in g:i['comissao']=changes['K']
      if inst and original and norm(old['A'])==original and inst!=original:
       if BLANK(old['H']) and not (idx.get(inst,set())-{r}):changes['H']=inst
       elif norm(old['H'])!=inst:warn(base,'Processo instaurado divergente ou associado a outra linha; preservado.')
@@ -272,8 +276,11 @@ def plan_batch(inputs,dest,today=None):
      if not fresh and (canon(old['L'])=='FINALIZADO' or not BLANK(old['O']) or not BLANK(old['P'])):
       warn(winner,'Fase alterada em processo com conclusão/resultado cadastrado; esses dados serão preservados.')
     if not fresh and any(b.isformula(r,c) for c in set(changes)|{'R'}):raise ValueError('Fase ou revisão contém fórmula protegida.')
-    changes['R']=serial(today)
-    winner.update(status='NOVO' if fresh else ('ATUALIZADO' if any(c!='R' for c in changes) else 'SÓ REVISÃO'),motivo='DEFOF prevalece' if winner['tipo']=='DEFOF' else winner['pesquisa'],alteracoes=[{'coluna':c,'campo':LABEL[c],'antes':old[c],'depois':v} for c,v in changes.items()])
+    # Repeated same-day runs must not count unchanged dates as writes.
+    try:review_same=not BLANK(old['R']) and dateval(old['R'])==serial(today)
+    except ValueError:review_same=False
+    if fresh or not review_same:changes['R']=serial(today)
+    winner.update(status='NOVO' if fresh else ('ATUALIZADO' if any(c!='R' for c in changes) else 'SÓ REVISÃO' if changes else 'SEM ALTERAÇÃO'),motivo='DEFOF prevalece' if winner['tipo']=='DEFOF' else winner['pesquisa'],alteracoes=[{'coluna':c,'campo':LABEL[c],'antes':old[c],'depois':v} for c,v in changes.items()])
     for i in g:
      if i is winner:continue
      i.update(status='SUBSTITUÍDO',motivo='Fase consolidada pela '+winner['fonte'],alteracoes=[])
@@ -281,10 +288,19 @@ def plan_batch(inputs,dest,today=None):
       warn(i,'Fase '+str(i['v']['l'])+' substituída por '+str(winner['v'].get('l'))+'.')
    except ValueError as e:conflict(g,str(e))
  finally:b.close()
+ # Blocked insertions must not reserve blank rows.
+ nextrow=last+1
+ for r,g in sorted(groups.items()):
+  if r<=last:continue
+  if any(i['status']=='NOVO' for i in g):
+   for i in g:i['destino']=nextrow
+   nextrow+=1
+  else:
+   for i in g:i['destino']=None
  for i in items:i.pop('v',None)
  if digest(dest)!=dhash or any(digest(p)!=h for p,h in hashes.items()):raise ValueError('Arquivos mudaram durante análise.')
  first=str(paths[0])
  batch_sources={kind:hashes[str(Path(path))] for kind,path in inputs}
- manifest={'schema_version':1,'rule_version':'lote-v2','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat()}
+ manifest={'schema_version':1,'rule_version':'lote-v3','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat()}
  manifest['batch_id']=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()).hexdigest()
  return {'manifest':manifest,'source':first,'source_hash':hashes[first],'sources':hashes,'dest':str(dest),'dest_hash':dhash,'last':last,'items':items,'date':today.isoformat()}

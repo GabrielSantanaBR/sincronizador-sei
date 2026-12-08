@@ -143,3 +143,53 @@ body { min-height:100vh; }
 .upload:focus-within { background:#f7f9fb; }
 @media(max-width:640px){.account{gap:8px}.account-info small{font-size:10px}.brand{gap:8px}.brand small,.brand-divider{display:none}.login-view{margin:30px auto;padding:22px}.tabs{gap:17px}.tabs button{font-size:13px}.access-current dl{grid-template-columns:1fr 1fr}.history-filters label:first-child{grid-column:auto}.top-inner{flex-wrap:wrap}.actions button,.actions .download-link{min-height:42px}.history-heading h1{overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Compact, accessible institutional workspace. */
+:root { --accent:#244e77; --line:#dce4eb; --muted:#546474; background:#f4f6f9; color:#1c2b3a; }
+body:not(.signed-out) .top { background:#fff; }
+main { max-width:1280px; margin:25px auto 0; }
+.top-inner { max-width:1280px; }
+.brand strong { font-size:17px; font-weight:700; }
+.brand small { letter-spacing:.08em; font-weight:600; }
+.intro { margin:18px 0 20px; }
+h1 { font-size:30px; font-weight:700; }
+h2 { font-size:16px; font-weight:700; }
+.tabs { gap:22px; margin:0 0 16px; }
+.tabs button { min-height:44px; font-size:14px; }
+.panel { background:#fff; border:1px solid var(--line); padding:20px; border-radius:12px; margin:0 0 14px; min-width:0; }
+.section-title { display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:14px; }
+.selection-count { font-variant-numeric:tabular-nums; font-size:13px; color:var(--muted); }
+.sources { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; border:0; }
+.upload { display:flex; flex-direction:column; align-items:stretch; gap:9px; padding:12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.upload.selected { border-color:#5e8cb7; background:#f0f6fc; }
+.upload:hover { background:#f5f8fb; }
+.master { flex-direction:row; align-items:center; justify-content:space-between; gap:16px; background:#f7f9fc; }
+.master input { max-width:360px; }
+.upload strong { font-size:14px; }
+.upload small { font-size:12px; line-height:1.35; }
+input[type=file] { min-width:0; max-width:100%; overflow:hidden; }
+input::file-selector-button { border-radius:6px; padding:8px 10px; }
+button,.download-link { border-radius:7px; min-height:40px; }
+.priority { margin-top:12px; font-size:12px; }
+#status,#export-status { font-size:13px; margin:9px 0 0; }
+#status:empty,#export-status:empty { display:none; }
+.counts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; border:0; padding:0; }
+.count { min-width:0; padding:10px 12px!important; border:0; background:#f4f7fa; border-radius:8px; }
+.count strong { font-size:25px; line-height:1.25; }
+.count span { font-size:12px; }
+.change-summary { font-size:13px; font-weight:600; margin-top:12px; }
+.filters { margin-top:18px; }
+.table-wrap { border:1px solid var(--line); border-radius:8px; }
+th { background:#edf2f6; }
+.pill { display:inline-block; padding:4px 7px; border-radius:5px; font-size:11px; }
+.pill.green { background:#e6f3eb; }
+.pill.blue { background:#e5eff8; }
+.pill.red { background:#fbe9e8; }
+.pill.neutral { background:#edf0f3; }
+.warning { background:#fff8eb; padding:5px 8px; border-radius:3px; }
+footer { border:0; padding:10px 0 24px; }
+.login-view { border-radius:12px; }
+.access-current { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; }
+@media(min-width:1000px){.counts{grid-template-columns:repeat(7,minmax(0,1fr));}}
+@media(max-width:800px){.sources{grid-template-columns:repeat(2,minmax(0,1fr));}.counts{grid-template-columns:repeat(3,minmax(0,1fr));}.master{flex-direction:column;align-items:stretch;}.master input{max-width:none;}}
+@media(max-width:480px){main{padding:0 12px;margin-top:12px}.top-inner{padding:12px}.panel{padding:13px;border-radius:9px}.sources{grid-template-columns:1fr}.counts{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{gap:15px}.tabs button{font-size:12px}.intro h1{font-size:25px}.actions{gap:8px}.actions button,.actions a{flex:1 1 auto;text-align:center}.section-title{align-items:flex-start}.filters{gap:8px}.login-view{padding:22px}.account-info{max-width:100px;overflow:hidden}}
