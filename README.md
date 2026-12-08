@@ -22,3 +22,5 @@ Cada entrada de demonstração gera UUID de sessão, data/hora e IP fictício re
 O relatório JSON inclui manifesto versionado: hash do destino, hashes das fontes por comissão, data e identificador determinístico do lote. O arquivo é baixado localmente; não é enviado a servidores pelo aplicativo. Linhas explicativas de sindicâncias não contam como processos independentes.
 
 Repetir um lote no mesmo dia sem alterações reais retorna SEM ALTERAÇÃO. Novos registros bloqueados não reservam linhas. Comissões distintas não podem assumir o mesmo registro sem comissão. Relatórios JSON (valores canônicos) e CSV (visualização protegida contra fórmulas) são baixados localmente.
+
+Fases fora do catálogo reconhecido são bloqueadas (não confundir proposta ou resultado com fase). O teste de navegador confere responsividade da prévia, manifesto JSON e download CSV.

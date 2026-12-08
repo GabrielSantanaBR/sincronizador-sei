@@ -17,7 +17,7 @@ def commission(v):
 def phase(v):
  key=canon(v)
  if key in ('RELATORIO','RELATORIO FINAL'):return 'RELATÓRIO FINAL'
- known={'INSTRUCAO':'INSTRUÇÃO','DEFESA':'DEFESA','FINALIZADO':'FINALIZADO','SOBRESTADO':'SOBRESTADO','SOBRESTAMENTO':'SOBRESTADO','REEXAME':'REEXAME'}
+ known={'INSTAURACAO':'INSTAURAÇÃO','INSTRUCAO':'INSTRUÇÃO','DEFESA':'DEFESA','FINALIZADO':'FINALIZADO','SOBRESTADO':'SOBRESTADO','SOBRESTAMENTO':'SOBRESTADO','REEXAME':'REEXAME'}
  return known.get(key,str(v).strip())
 HEADERS={
  'a':('Nº DO PROCESSO','Nº PROCESSO','PROCESSO','SEI','NÚMERO DO PROCESSO','SEI PRINCIPAL'),
@@ -271,6 +271,8 @@ def plan_batch(inputs,dest,today=None):
      warn(winner,'Encerramento na comissão não confirma conclusão do PAD; fase anterior preservada.')
      if fresh:raise ValueError('Novo processo com fase finalizado Comissão sem equivalência homologada.')
      val=None
+    if not BLANK(val) and canon(phase(val)) not in {'INSTAURACAO','INSTRUCAO','DEFESA','RELATORIO FINAL','FINALIZADO','SOBRESTADO','REEXAME'}:
+     raise ValueError('Fase não homologada: '+str(val)+'. Confira a equivalência antes de importar.')
     if not BLANK(val) and not equivalent(phase(old['L']) if not BLANK(old['L']) else '',phase(val),'L'):
      changes['L']=phase(val)
      if not fresh and (canon(old['L'])=='FINALIZADO' or not BLANK(old['O']) or not BLANK(old['P'])):
@@ -301,6 +303,6 @@ def plan_batch(inputs,dest,today=None):
  if digest(dest)!=dhash or any(digest(p)!=h for p,h in hashes.items()):raise ValueError('Arquivos mudaram durante análise.')
  first=str(paths[0])
  batch_sources={kind:hashes[str(Path(path))] for kind,path in inputs}
- manifest={'schema_version':1,'rule_version':'lote-v3','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat()}
+ manifest={'schema_version':1,'rule_version':'lote-v4','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat()}
  manifest['batch_id']=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()).hexdigest()
  return {'manifest':manifest,'source':first,'source_hash':hashes[first],'sources':hashes,'dest':str(dest),'dest_hash':dhash,'last':last,'items':items,'date':today.isoformat()}

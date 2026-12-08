@@ -151,4 +151,11 @@ class Rules(unittest.TestCase):
   out=self.p/'result.xlsx';apply(plan,out)
   self.assertEqual(load_workbook(out)['SUPRA']['A7'].value,key(97))
 
+ def test_unknown_phase_and_formula_guard(self):
+  a=plan_batch([self.src('2',[row(key(2),key(22),'DEMISSÃO')])],self.master,self.today)['items'][0]
+  self.assertEqual(a['status'],'CONFLITO');self.assertEqual(a['alteracoes'],[])
+  w=load_workbook(self.master);s=w['SUPRA'];s['L3']='="INSTRUÇÃO"';w.save(self.master)
+  a=plan_batch([self.src('2',[row(key(2),key(22),'DEFESA')])],self.master,self.today)['items'][0]
+  self.assertEqual(a['status'],'CONFLITO');self.assertEqual(a['alteracoes'],[])
+
 if __name__=='__main__':unittest.main()

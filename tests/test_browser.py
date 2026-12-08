@@ -57,6 +57,19 @@ def run():
     page.locator('#analyze').click()
     expect(page.locator('#preview')).to_be_visible(timeout=120000)
     expect(page.locator('#rows tr')).to_have_count(4)
+    expect(page.locator('#selection-count')).to_have_text('2/6')
+    expect(page.locator('#change-summary')).to_contain_text('2 linhas')
+    page.set_viewport_size({'width':375,'height':740})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.set_viewport_size({'width':1280,'height':800})
+    with page.expect_download(timeout=30000) as event:page.locator('#report-csv').click()
+    csv=base/'report.csv';event.value.save_as(str(csv))
+    assert 'Situação' in csv.read_text(encoding='utf-8-sig')
+    with page.expect_download(timeout=30000) as event:page.locator('#report').click()
+    report=base/'report.json';event.value.save_as(str(report))
+    import json
+    manifest=json.loads(report.read_text(encoding='utf-8'))['manifest']
+    assert len(manifest['batch_id'])==64 and set(manifest['source_sha256'])=={'5','DEFOF'}
     page.locator('#export').click()
     try:expect(page.locator('#download-result')).to_be_visible(timeout=30000)
     except AssertionError:

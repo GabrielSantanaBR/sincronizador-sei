@@ -5,7 +5,7 @@ async function init(){
  importScripts(base+'pyodide.js');
  py=await loadPyodide({indexURL:base});
  await py.loadPackage(['lxml','xlrd']);
- for(const name of ['sincronizador.py','regras.py']){const r=await fetch(new URL(name+'?v=8',self.location.href));if(!r.ok)throw Error('Mecanismo não encontrado: '+name);py.FS.writeFile('/'+name,await r.text());}
+ for(const name of ['sincronizador.py','regras.py']){const r=await fetch(new URL(name+'?v=9',self.location.href));if(!r.ok)throw Error('Mecanismo não encontrado: '+name);py.FS.writeFile('/'+name,await r.text());}
  await py.runPythonAsync('import sys\nsys.path.insert(0,"/")\nfrom sincronizador import apply\nfrom regras import plan_batch\nfrom datetime import date\nimport json, os');
  self.postMessage({type:'ready'});
 }
