@@ -4,7 +4,7 @@ from pathlib import Path
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright, expect
-from openpyxl import load_workbook
+from openpyxl import load_workbook, Workbook
 from test_rules import main_book, source, row, key
 
 def run():
@@ -100,8 +100,35 @@ def run():
     page.locator('#tab-history').click()
     expect(page.locator('#history-list .history-entry')).to_have_count(1)
     expect(page.locator('#history-list')).to_contain_text('gsantana')
+    page.locator('#tab-archive').click()
+    expect(page.locator('#versions-bruta .version-row')).to_have_count(2,timeout=180000)
+    expect(page.locator('#period-report')).to_contain_text('2/6 fontes')
+    expect(page.locator('#archive-report')).to_contain_text('Registros')
+    refined=base/'refinada.xlsx';w=Workbook();w.remove(w.active)
+    for name in ['JAD','Penalidades','1','2','3','4','5','SUPCOSET','COOUCS','SISCORI','SISPATRI','SUPRPJ']:
+     ws=w.create_sheet(name);ws.append([name,'Indicador']);ws.append(['JANEIRO',1]);ws.append(['FEVEREIRO',None]);ws.append(['Total',1])
+    w.save(refined)
+    page.locator('#file-refinada').set_input_files(str(refined));page.locator('#save-refinada').click()
+    expect(page.locator('#versions-refinada .version-row')).to_have_count(1,timeout=180000)
+    page.locator('#report-kind').select_option('refinada')
+    expect(page.locator('#report-sheet option')).to_have_count(12)
+    expect(page.locator('#archive-report')).to_contain_text('JANEIRO')
+    for number in (2,3):
+     w=load_workbook(refined);w['JAD']['B2']=number;f=base/f'refinada-{number}.xlsx';w.save(f)
+     page.locator('#file-refinada').set_input_files(str(f));page.locator('#save-refinada').click()
+     expect(page.locator('#versions-refinada')).to_contain_text(f.name,timeout=180000)
+    expect(page.locator('#versions-refinada .version-row')).to_have_count(2)
+    expect(page.locator('#versions-refinada')).not_to_contain_text('refinada.xlsx')
     page.reload()
     expect(page.locator('#workspace')).to_be_visible()
+    page.locator('#tab-archive').click()
+    expect(page.locator('#versions-bruta .version-row')).to_have_count(2,timeout=30000)
+    expect(page.locator('#versions-refinada .version-row')).to_have_count(2)
+    expect(page.locator('#period-report')).to_contain_text('2/6 fontes')
+    page.locator('#reset-periods').click()
+    expect(page.locator('#period-report')).to_contain_text('Nenhum lote registrado.')
+    expect(page.locator('#versions-bruta .version-row')).to_have_count(2)
+    expect(page.locator('#versions-refinada .version-row')).to_have_count(2)
     page.locator('#tab-history').click()
     expect(page.locator('#history-list .history-entry')).to_have_count(1)
     page.locator('#tab-access').click()

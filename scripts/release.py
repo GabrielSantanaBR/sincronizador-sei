@@ -6,4 +6,5 @@ for name in ('style.css','app.js','painel.js','worker.js','regras.py','sincroniz
  p=Path(name)
  shutil.copyfile(root/name,root/(p.stem+'-v13'+p.suffix))
 shutil.copyfile(root/'index.html',root/'atualizar-v13.html')
+shutil.copyfile(root/'index.html',root/'atualizar-v12.html')
 (root/'versao-v13.txt').write_text('13\n',encoding='utf-8')

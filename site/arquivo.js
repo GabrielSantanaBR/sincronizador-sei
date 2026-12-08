@@ -60,15 +60,20 @@
     };}
    });
   }
-  const v=s[selectedKind][0];el('report-version').textContent=v?v.name+' · '+dateLabel(v.time):'Nenhuma versão salva.';
-  const pick=el('report-sheet'),before=pick.value;pick.replaceChildren();
-  for(const t of v?.report.tabs||[])pick.add(new Option(t.name,t.name));
-  if([...pick.options].some(o=>o.value===before))pick.value=before;
-  renderReport();
+  const versionPick=el('report-copy'),previous=versionPick.value;versionPick.replaceChildren();s[selectedKind].forEach((v,i)=>versionPick.add(new Option(i===0?'Atual':'Anterior',v.id)));if([...versionPick.options].some(o=>o.value===previous))versionPick.value=previous;
+  renderVersion(s);
   const lotPick=el('period-select'),last=lotPick.value;lotPick.replaceChildren(new Option('Todas as quinzenas',''));
   for(const period of [...new Set(s.lotes.map(l=>l.period))].sort().reverse())lotPick.add(new Option(period,period));
   if([...lotPick.options].some(o=>o.value===last))lotPick.value=last;
   renderPeriods();
+ }
+ function selectedVersion(s=cached){return s?.[selectedKind]?.find(v=>v.id===el('report-copy').value)||s?.[selectedKind]?.[0];}
+ function renderVersion(s){
+  const v=selectedVersion(s);el('report-version').textContent=v?v.name+' · '+dateLabel(v.time):'Nenhuma versão salva.';
+  const pick=el('report-sheet'),before=pick.value;pick.replaceChildren();
+  for(const t of v?.report.tabs||[])pick.add(new Option(t.name,t.name));
+  if([...pick.options].some(o=>o.value===before))pick.value=before;
+  el('download-general').disabled=!v;renderReport();
  }
  function table(parent,headers,rows){
   const wrap=n('div','',parent,'table-wrap'),t=n('table','',wrap,'history-table'),h=n('thead','',t),hr=n('tr','',h);
@@ -78,8 +83,14 @@
  function metrics(parent,items){const box=n('div','',parent,'counts archive-counts');for(const [name,v] of items){const c=n('div','',box,'count');n('strong',v,c);n('span',name,c);}}
  function bars(parent,values){const max=Math.max(1,...values.map(x=>x[1]));for(const [name,v] of values){const r=n('div','',parent,'dash-bar');const h=n('div','',r,'dash-bar-label');n('span',name,h);n('strong',v,h);const p=n('progress','',r);p.max=max;p.value=v;p.setAttribute('aria-label',name+': '+v);}}
  function renderReport(){
-  const root=el('archive-report');root.replaceChildren();const v=cached?.[selectedKind]?.[0];const t=v?.report.tabs.find(x=>x.name===el('report-sheet').value);if(!t)return;
+  const root=el('archive-report');root.replaceChildren();const v=selectedVersion();const t=v?.report.tabs.find(x=>x.name===el('report-sheet').value);if(!t)return;
   if(t.kind==='tabela'){
+   if(selectedKind==='refinada'){
+    const metrics=t.headers.slice(1).map((name,i)=>({name,index:i+1})).filter(x=>!x.name.toUpperCase().includes('REVISAO')&&!x.name.toUpperCase().includes('REVISÃO'));
+    const selector=n('select','',root);selector.setAttribute('aria-label','Indicador mensal');for(const m of metrics)selector.add(new Option(m.name,String(m.index)));
+    const chart=n('div','',root,'dash-bars');
+    const draw=()=>{chart.replaceChildren();const col=Number(selector.value);const data=t.rows.filter(r=>String(r[0]).trim().toUpperCase()!=='TOTAL'&&r[col]!==null&&r[col]!==''&&Number.isFinite(Number(r[col]))&&Number(r[col])>=0).map(r=>[String(r[0]),Number(r[col])]);if(data.length)bars(chart,data);else n('p','Sem valores mensais numéricos.',chart);};selector.onchange=draw;draw();
+   }
    table(root,t.headers,t.rows);
    n('p','Valores conforme a planilha. Totais informados na própria aba; lacunas não são zero.',root,'subtle');
    return;
@@ -118,17 +129,17 @@
   }catch(e){if(session&&token===epoch)setMessage(e.message,true);}finally{if(token===epoch)lock(false);}
  };
  el('report-kind').onchange=()=>{selectedKind=el('report-kind').value;if(cached)render(cached);};
- el('report-sheet').onchange=renderReport;el('period-select').onchange=renderPeriods;
+ el('report-sheet').onchange=renderReport;el('report-copy').onchange=()=>{if(cached)renderVersion(cached);};el('period-select').onchange=renderPeriods;el('download-general').onclick=()=>{const v=selectedVersion();if(v)saveBlob(new Blob([JSON.stringify({arquivo:v.name,versao:v.time,...v.report},null,2)],{type:'application/json'}),'indicadores-'+selectedKind+'.json');};
  el('reset-periods').onclick=async()=>{
-  if(locked||!session||!confirm('Apagar todos os lotes do dashboard quinzenal? As versões das planilhas serão preservadas.'))return;
-  lock(true);try{await mutate(s=>{s.lotes=[];return s;});await refresh();setMessage('Histórico quinzenal limpo.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
+  const period=el('period-select').value;if(locked||!session||!confirm((period?'Apagar os lotes de '+period+'?':'Apagar todos os lotes quinzenais?')+' As versões das planilhas serão preservadas.'))return;
+  lock(true);try{await mutate(s=>{s.lotes=period?s.lotes.filter(l=>l.period!==period):[];return s;});await refresh();setMessage('Histórico quinzenal limpo.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
  };
  el('reset-archive').onclick=async()=>{
   if(locked||!session||!confirm('Excluir todas as versões e lotes deste navegador? Baixe as cópias antes de confirmar.'))return;
   lock(true);try{await mutate(()=>empty());await refresh();setMessage('Acervo local excluído.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
  };
  async function record(detail){
-  if(!session||locked){el('export-status').textContent+=' Acervo ocupado; cópia disponível para baixar e salvar manualmente.';return;}
+  if(!session||locked){el('export-status').textContent+=' Acervo ocupado; baixe e salve a cópia manualmente.';return;}
   const {plan,selected,output,original,period}=detail,token=epoch;
   lock(true);setMessage('Salvando lote…');
   try{
@@ -136,7 +147,7 @@
    const baseline=output?await inspect(original,'bruta'):null;
    if(!session||token!==epoch)return;
    await mutate(s=>{
-    if(s.lotes.some(l=>l.id===plan.manifest.batch_id))return s;
+    if(s.lotes.some(l=>l.id===plan.manifest.batch_id)){return s;}
     if(result){
      if(baseline.sha256!==plan.manifest.target_sha256)throw Error('A planilha de origem mudou.');
      if(s.bruta[0]&&s.bruta[0].hash!==baseline.sha256)throw Error('O acervo tem outra versão atual. Baixe a cópia e confira antes de substituir.');

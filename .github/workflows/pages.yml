@@ -24,7 +24,7 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install lxml xlrd openpyxl
       - name: Regression tests
-        run: python tests/test_rules.py
+        run: python tests/test_rules.py && python tests/test_reports.py
       - name: Prepare runtime
         run: python scripts/runtime.py
       - name: Check code
