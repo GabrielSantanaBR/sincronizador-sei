@@ -103,6 +103,16 @@ def read_input(path,kind):
    title=' '.join(str(b.value(x) or '') for r in b.rows if r<h for x in b.cells(r).values())
    rows=[]
    cut=last_red_separator(b,h,m) if kind=='4' else h
+   refs=defaultdict(list)
+   if kind=='4':
+    for rr in sorted(b.rows):
+     if rr<=cut:continue
+     tag=canon(b.get(rr,m['a']))
+     if not re.fullmatch(r'\d+ SINDICANCIAS? VIDE ABAIXO',tag):continue
+     if not BLANK(b.get(rr,m['l'])) or ('d' in m and not BLANK(b.get(rr,m['d']))):continue
+     raw=' '.join(str(b.value(c) or '') for key,c in b.cells(rr).items() if key!=m['a'])
+     keys=re.findall(r'(?:SEI-)?\d{6}/\d{6}/\d{4}',raw.upper())
+     refs[tag].append({'linha':rr,'seis':list(dict.fromkeys(norm(k) for k in keys))})
    for r in sorted(b.rows):
     if r<=cut:continue
     v={}
@@ -114,6 +124,8 @@ def read_input(path,kind):
     # Numbered empty rows and explicit explanatory footnotes are not processes.
     # An aggregate label on an actual process row remains visible as a conflict.
     if kind=='4' and BLANK(v.get('d')) and BLANK(v.get('l')) and re.fullmatch(r'(?:REF \d+ SIND|\d+ SINDICANCIAS? VIDE ABAIXO)',canon(v.get('a'))):continue
+    if kind=='4' and re.fullmatch(r'\d+ SINDICANCIAS? VIDE ABAIXO',canon(v.get('a'))) and not BLANK(v.get('d')):
+     v['grupo_refs']=refs.get(canon(v['a']),[])
     if any(not BLANK(v.get(k)) for k in ('a','d','l')):rows.append((r,v))
   finally:b.close()
  else:raise ValueError('Formato de origem não suportado.')
@@ -125,7 +137,10 @@ def read_input(path,kind):
  if kind=='DEFOF' and declared and 'DEFOF' not in t.split():raise ValueError('O título identifica uma comissão, não a DEFOF.')
  return rows
 
-def plan_batch(inputs,dest,today=None):
+def plan_batch(inputs,dest,today=None,decisions=None):
+ decisions=decisions or {}
+ if not isinstance(decisions,dict):raise ValueError('Decisões inválidas.')
+ used=set()
  today=today or date.today();dest=Path(dest)
  if not inputs:raise ValueError('Selecione pelo menos uma fonte.')
  if len({k for k,p in inputs})!=len(inputs) or any(k not in SOURCES for k,p in inputs):raise ValueError('Fontes repetidas ou inválidas.')
@@ -137,7 +152,7 @@ def plan_batch(inputs,dest,today=None):
  if len(set(hashes.values()))!=len(hashes):raise ValueError('O mesmo conteúdo foi selecionado em mais de uma fonte.')
  dhash=digest(dest)
  if dhash in hashes.values():raise ValueError('A planilha principal não pode ser usada como fonte.')
- b=Book(dest,'SUPRA');items=[];groups=defaultdict(list);pending=[];last=1;idx=defaultdict(set)
+ b=Book(dest,'SUPRA');items=[];groups=defaultdict(list);pending=[];last=1;idx=defaultdict(set);original_idx=defaultdict(set);snapshot={'total':0,'comissoes':{},'fases':{},'sem_comissao':0,'sem_fase':0}
  try:
   if b.date1904 or [header(b.get(1,c)) for c in 'ABCDEFGHIJKLMNOPQR']!=list(map(header,TARGET)):raise ValueError('Estrutura SUPRA incompatível.')
   if any(b.root.find(Q(x)) is not None for x in ('sheetProtection','tableParts','mergeCells')):raise ValueError('Aba protegida, tabela ou mesclagem; revisão técnica necessária.')
@@ -147,6 +162,16 @@ def plan_batch(inputs,dest,today=None):
    for c in 'AH':
     k=norm(b.get(r,c))
     if k:idx[k].add(r)
+    if c=='A' and valid_key(k):original_idx[k].add(r)
+   if valid_key(norm(b.get(r,'A'))) or valid_key(norm(b.get(r,'H'))):
+    snapshot['total']+=1
+    owner=commission(b.get(r,'K')) or ('OUTROS' if not BLANK(b.get(r,'K')) else 'SEM COMISSÃO')
+    ph=phase(b.get(r,'L')) if not BLANK(b.get(r,'L')) else 'SEM FASE'
+    snapshot['comissoes'][owner]=snapshot['comissoes'].get(owner,0)+1
+    snapshot['fases'][ph]=snapshot['fases'].get(ph,0)+1
+    if BLANK(b.get(r,'K')):snapshot['sem_comissao']+=1
+    if BLANK(b.get(r,'L')):snapshot['sem_fase']+=1
+  snapshot['seis_principais_duplicados']=sum(len(v)>1 for v in original_idx.values())
   def warn(item,msg):
    if msg not in item['avisos']:item['avisos'].append(msg)
   def conflict(group,msg):
@@ -156,24 +181,40 @@ def plan_batch(inputs,dest,today=None):
     a,d=norm(v.get('a')),norm(v.get('d'))
     item={'fonte':SOURCES[kind],'tipo':kind,'origem':sr,'sei':a,'alternativo':d,'destino':None,'comissao':None,'status':'CONFLITO','motivo':'','avisos':[],'alteracoes':[],'v':v}
     items.append(item)
+    decision_id=f'{kind}:{sr}'
+    decision=decisions.get(decision_id)
+    if decision is not None:
+     if not isinstance(decision,dict) or set(decision)!={'linha','justificativa'} or type(decision['linha']) is not int or not isinstance(decision['justificativa'],str) or not 5<=len(decision['justificativa'].strip())<=500:
+      raise ValueError('Decisão inválida: '+decision_id)
     p=idx.get(a,set());q=idx.get(d,set())
     item['encontrados']=[{'linha':r,'comissao':str(b.get(r,'K') or 'Não definida'),'chave':'principal' if r in p else 'alternativa'} for r in sorted(p|q)]
     for r in sorted(p|q):
      if kind!='DEFOF' and commission(b.get(r,'K'))!=kind:warn(item,f'Linha {r}: comissão diferente ou não definida ({b.get(r,"K") or "sem comissão"}).')
+    if 'grupo_refs' in v:
+     refs=v['grupo_refs']; expected=int(canon(v['a']).split()[0]); keys=refs[0]['seis'] if len(refs)==1 else []
+     item['grupo']={'esperados':expected,'rodape':refs[0]['linha'] if len(refs)==1 else None,'completo':len(refs)==1 and len(keys)==expected,'referencias':[{'sei':key,'linhas':sorted(original_idx.get(key,set()))} for key in keys]}
+     conflict([item],'Sindicâncias agrupadas: conferir referências; vínculo pendente de regra de cadastro.');continue
     if not (a or d) or any(not valid_key(k) for k in (a,d) if k):
      conflict([item],'SEI ausente, inválido ou agregado; conferir sindicâncias e referências antes de vincular.');continue
     if kind!='DEFOF' and not BLANK(v.get('k')) and commission(v['k'])!=kind:
      conflict([item],'Comissão informada na linha diverge da fonte selecionada.');continue
     found=p or q
     if len(found)>1:
-     try:
-      dt=dateval(v.get('i'))
-      same=[r for r in found if kind!='DEFOF' and commission(b.get(r,'K'))==kind and not BLANK(b.get(r,'I')) and dateval(b.get(r,'I'))==dt]
-     except ValueError:same=[]
-     if len(same)==1:
-      found=set(same);warn(item,'SEI duplicado: linha identificada pela comissão e data de instauração; demais linhas preservadas.')
+     candidates=[r for r in sorted(found) if kind!='DEFOF' and commission(b.get(r,'K'))==kind]
+     item['candidatos']=[{'linha':r,'principal':str(b.get(r,'A') or ''),'instaurado':str(b.get(r,'H') or ''),'fase':str(b.get(r,'L') or ''),'data':str(b.get(r,'I') or '')} for r in candidates]
+     if decision is not None:
+      if decision['linha'] not in candidates:raise ValueError('Linha não elegível para decisão: '+decision_id)
+      used.add(decision_id);item['decisao']={'linha':decision['linha'],'justificativa':decision['justificativa'].strip()}
+      found={decision['linha']};warn(item,'Correspondência selecionada pelo operador; outras linhas preservadas.')
      else:
-      conflict([item],'SEI prioritário identifica várias linhas.');continue
+      try:
+       dt=dateval(v.get('i'))
+       same=[r for r in candidates if not BLANK(b.get(r,'I')) and dateval(b.get(r,'I'))==dt]
+      except ValueError:same=[]
+      if len(same)==1:
+       found=set(same);warn(item,'SEI duplicado: linha identificada pela comissão e data de instauração; demais linhas preservadas.')
+      else:
+       conflict([item],'SEI prioritário identifica várias linhas.');continue
     if found:
      r=next(iter(found));item['destino']=r;item['comissao']=str(b.get(r,'K') or 'Não definida')
      item['pesquisa']='SEI principal' if p else 'SEI alternativo'
@@ -299,10 +340,11 @@ def plan_batch(inputs,dest,today=None):
    nextrow+=1
   else:
    for i in g:i['destino']=None
+ if set(decisions)!=used:raise ValueError('Decisão não aplicável ao lote atual; refaça a análise.')
  for i in items:i.pop('v',None)
  if digest(dest)!=dhash or any(digest(p)!=h for p,h in hashes.items()):raise ValueError('Arquivos mudaram durante análise.')
  first=str(paths[0])
  batch_sources={kind:hashes[str(Path(path))] for kind,path in inputs}
- manifest={'schema_version':1,'rule_version':'lote-v4','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat()}
+ manifest={'schema_version':1,'rule_version':'lote-v5','target_sha256':dhash,'source_sha256':batch_sources,'review_date':today.isoformat(),'decisions_sha256':hashlib.sha256(json.dumps(decisions,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()}
  manifest['batch_id']=hashlib.sha256(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()).hexdigest()
- return {'manifest':manifest,'source':first,'source_hash':hashes[first],'sources':hashes,'dest':str(dest),'dest_hash':dhash,'last':last,'items':items,'date':today.isoformat()}
+ return {'snapshot':snapshot,'manifest':manifest,'source':first,'source_hash':hashes[first],'sources':hashes,'dest':str(dest),'dest_hash':dhash,'last':last,'items':items,'date':today.isoformat()}

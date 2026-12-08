@@ -235,3 +235,21 @@ footer { border:0; padding:10px 0 24px; }
 @media(max-width:640px){.upload-workspace{padding:16px}.master .file-zone{grid-template-columns:38px minmax(0,1fr);padding:14px;min-height:100px}.master .file-action{grid-column:1/-1}.master.selected .file-zone{padding-right:14px}.upload-bottom{align-items:stretch;flex-direction:column}.upload-bottom .actions{margin:0;width:100%}.upload-bottom .actions button{flex:1}.source-title{margin-top:18px}}
 @media(max-width:480px){.file-zone{min-height:84px;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;padding:10px}.source-slot .file-action{grid-column:auto;font-size:11px;padding:7px 6px;max-width:100px}.source-slot.selected .file-zone{padding-right:40px}.source-slot.selected .file-copy{padding-right:0}.file-name{font-size:11px}.file-copy strong{font-size:13px}.upload-workspace .sources{gap:8px}.file-remove{right:5px;top:5px}.master .file-zone{gap:10px}}
 @media(max-width:360px){.source-slot .file-zone{grid-template-columns:32px minmax(0,1fr)}.source-slot .file-action{grid-column:1/-1;max-width:none}.file-icon{width:32px}.source-slot.selected .file-zone{padding-right:10px}.source-slot.selected .file-copy{padding-right:26px}}
+
+.pending-panel{margin:20px 0;padding:16px;background:#f7f9fb;border:1px solid var(--line);border-radius:8px}
+.pending-item{padding:10px 0;border-bottom:1px solid var(--line)}
+.pending-item:last-child{border:0}
+.pending-item summary{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:#24384b}
+.pending-item p{font-size:13px;overflow-wrap:anywhere}
+.pending-key{font-weight:600}
+.reference-list{padding-left:20px;font-size:12px;overflow-wrap:anywhere}
+.decision-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px;margin:10px 0}
+.decision-form label{font-size:12px;font-weight:600;min-width:0}
+.decision-form label input,.decision-form label select{display:block;margin-top:5px}
+.dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.dash-grid h3{font-size:14px;margin:18px 0 14px}
+.dash-bars{display:grid;gap:10px;margin:14px 0}
+.dash-bar-label{display:flex;justify-content:space-between;gap:10px;overflow-wrap:anywhere;font-size:13px}
+.dash-bar progress{width:100%;height:10px;accent-color:#345a7c}
+#dashboard-totals{margin-bottom:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:640px){.decision-form,.dash-grid{grid-template-columns:1fr}#dashboard-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}

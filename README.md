@@ -24,3 +24,5 @@ O relatório JSON inclui manifesto versionado: hash do destino, hashes das fonte
 Repetir um lote no mesmo dia sem alterações reais retorna SEM ALTERAÇÃO. Novos registros bloqueados não reservam linhas. Comissões distintas não podem assumir o mesmo registro sem comissão. Relatórios JSON (valores canônicos) e CSV (visualização protegida contra fórmulas) são baixados localmente.
 
 Fases fora do catálogo reconhecido são bloqueadas (não confundir proposta ou resultado com fase). O teste de navegador confere responsividade da prévia, manifesto JSON e download CSV.
+
+Central de pendências: lista referências de grupos da 4ª CPPAD com correspondências na coluna A, sem mesclar ou criar sindicâncias automaticamente. Duplicidade ambígua permite escolha justificada somente entre linhas elegíveis da mesma comissão; o motor recalcula toda a prévia e preserva a prioridade DEFOF. O dashboard usa dados da planilha antes da importação e histórico local; não representa banco institucional nem produtividade individual. Decisões e referências ficam na sessão e relatório JSON, não no histórico persistente.

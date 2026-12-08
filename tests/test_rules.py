@@ -158,4 +158,18 @@ class Rules(unittest.TestCase):
   a=plan_batch([self.src('2',[row(key(2),key(22),'DEFESA')])],self.master,self.today)['items'][0]
   self.assertEqual(a['status'],'CONFLITO');self.assertEqual(a['alteracoes'],[])
 
+ def test_group_references_and_snapshot(self):
+  k,p=self.src('4',[row(key(4),key(24),'INSTRUÇÃO'),row('[2 sindicância] vide abaixo',key(97),'finalizado Comissão')])
+  w=load_workbook(p);s=w.active;s.append(['[2 sindicância] vide abaixo',key(4)+', '+key(99)]);w.save(p)
+  plan=plan_batch([(k,p)],self.master,self.today)
+  g=plan['items'][1]['grupo'];self.assertTrue(g['completo']);self.assertEqual(g['referencias'][0]['linhas'],[5]);self.assertEqual(g['referencias'][1]['linhas'],[])
+  self.assertEqual(plan['items'][1]['status'],'CONFLITO');self.assertEqual(plan['snapshot']['total'],5)
+ def test_explicit_duplicate_choice(self):
+  w=load_workbook(self.master);s=w['SUPRA'];s['A7']=key(2);s['K7']='2ª CPPAD';s['I7']=date(2026,1,1);w.save(self.master)
+  sources=[self.src('2',[row(key(2),None,'DEFESA')])]
+  p=plan_batch(sources,self.master,self.today);self.assertEqual(p['items'][0]['status'],'CONFLITO')
+  p=plan_batch(sources,self.master,self.today,{'2:3':{'linha':3,'justificativa':'Conferido na origem'}})
+  self.assertEqual(p['items'][0]['destino'],3);self.assertEqual(p['items'][0]['decisao']['linha'],3)
+  with self.assertRaises(ValueError):plan_batch(sources,self.master,self.today,{'2:3':{'linha':4,'justificativa':'Conferido na origem'}})
+
 if __name__=='__main__':unittest.main()
