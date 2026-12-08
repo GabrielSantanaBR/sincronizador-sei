@@ -33,3 +33,6 @@ IndexedDB mantém duas versões distintas por tipo (Bruta/Refinada) e lotes quin
 Auditoria de preenchimento (v14): identifica endereço Excel real, campo, referência e prioridade sugerida nas abas de cada versão. Distingue vazio, marcador, fórmula sem cache e erro Excel; zero não é vazio. Linhas com dados sem SEI reconhecido entram na auditoria, mas não no total de processos reconhecidos. Não classifica lacunas condicionais ou períodos não fechados como erros obrigatórios. Filtra por campo, tipo/data, prioridade e linha/SEI; CSV filtrado e JSON geral. Versões antigas podem ser reanalisadas sem rotacionar o arquivo.
 
 V15: aba Pendências independente, filtros por planilha/versão/aba (incluindo todas as abas), colunas explícitas de linha, coluna e endereço Excel copiável. Campos do dashboard abrem diretamente as linhas correspondentes. Acervos antigos são reanalisados localmente sem rotacionar arquivos; reenvio de hash idêntico atualiza somente o relatório.
+
+## Railway
+Dockerfile gera o runtime Pyodide e os arquivos versionados antes de servir o site. O servidor expõe `/health`, sem upload nem banco remoto. O acervo IndexedDB permanece no navegador e não migra automaticamente de github.io para o domínio Railway. Baixe as versões e relatórios antes de trocar de endereço; use exclusivamente dados de teste enquanto a autenticação é demonstrativa.
