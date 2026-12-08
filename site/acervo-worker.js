@@ -5,7 +5,7 @@ const ready=(async()=>{
  importScripts(base+'pyodide.js');
  py=await loadPyodide({indexURL:base});await py.loadPackage(['lxml']);
  for(const name of ['sincronizador.py','regras.py','indicadores.py']){
-  const r=await fetch(new URL(name.replace('.py','-v13.py'),self.location.href));
+  const r=await fetch(new URL(name.replace('.py','-v14.py'),self.location.href));
   if(!r.ok)throw Error('Módulo indisponível: '+name);
   py.FS.writeFile('/'+name,await r.text());
  }

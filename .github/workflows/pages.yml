@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -39,6 +40,15 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      - name: Aguardar indexação do artefato
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 12); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "github-pages") | .id' | grep -q '[0-9]'; then exit 0; fi
+            sleep 5
+          done
+          exit 1
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
@@ -49,13 +59,13 @@ jobs:
           base='https://gabrielsantanabr.github.io/sincronizador-sei/'
           for attempt in range(12):
               try:
-                  with urllib.request.urlopen(base+'atualizar-v13.html',timeout=15) as response:
+                  with urllib.request.urlopen(base+'atualizar-v14.html',timeout=15) as response:
                       html=response.read().decode()
-                  with urllib.request.urlopen(base+'style-v13.css',timeout=15) as response:
+                  with urllib.request.urlopen(base+'style-v14.css',timeout=15) as response:
                       css=response.read().decode()
-                  assert 'SUPRA · v13' in html and 'style-v13.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html
+                  assert 'SUPRA · v14' in html and 'style-v14.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html
                   assert '.file-zone' in css and '.upload-workspace' in css
-                  print('Public release v13 verified')
+                  print('Public release v14 verified')
                   break
               except Exception as exc:
                   print('Public check:',exc)
