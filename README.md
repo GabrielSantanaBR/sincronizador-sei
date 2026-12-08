@@ -36,3 +36,6 @@ V15: aba Pendências independente, filtros por planilha/versão/aba (incluindo t
 
 ## Railway
 Dockerfile gera o runtime Pyodide e os arquivos versionados antes de servir o site. O servidor expõe `/health`, sem upload nem banco remoto. O acervo IndexedDB permanece no navegador e não migra automaticamente de github.io para o domínio Railway. Baixe as versões e relatórios antes de trocar de endereço; use exclusivamente dados de teste enquanto a autenticação é demonstrativa.
+
+## Railway v16 — acervo autenticado
+O Railway usa uma API autenticada por cookie HttpOnly/Secure/SameSite, usuários com PBKDF2 e sessões de oito horas. SQLite no volume /data mantém arquivos, duas versões por tipo, lotes e registros de acesso. O servidor reexecuta o motor com as fontes antes de aceitar cada lote, verifica hash da versão atual e id do lote, e grava em transação. Reset restrito ao administrador. GitHub Pages permanece demonstração isolada (não recebe dados do Railway). Arquivos antigos do navegador precisam ser baixados e reenviados pelo operador autorizado. Não utilizar dados reais sem autorização institucional, avaliação LGPD e política de backup. Variáveis SEI_USERS_JSON (hashes/salt/role), SEI_ORIGIN e SEI_DATA_DIR; senha pode ser trocada pela interface.

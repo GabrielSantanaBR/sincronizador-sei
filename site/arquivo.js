@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
  const el=id=>document.getElementById(id),kinds=['bruta','refinada'],labels={bruta:'Bruta',refinada:'Refinada'};
+ const remote=globalThis.SEI_SERVER;
  let db=null,session=false,epoch=0,locked=false,inspectWorker=null,pending=null,selectedKind='bruta',cached=null;
  const dbReady=()=>new Promise((ok,fail)=>{
   if(db)return ok(db);
@@ -11,7 +12,7 @@
   request.onblocked=()=>fail(Error('Feche outras abas do sistema.'));
  });
  const empty=()=>({bruta:[],refinada:[],lotes:[]});
- async function read(){const d=await dbReady();return new Promise((ok,fail)=>{const t=d.transaction('state','readonly'),r=t.objectStore('state').get('acervo');r.onsuccess=()=>ok(r.result||empty());r.onerror=()=>fail(r.error);});}
+ async function read(){if(remote){const s=await seiApi('archive');const seen=new Map(kinds.flatMap(k=>(cached?.[k]||[]).map(v=>[v.id,v.file])));for(const k of kinds)for(const v of s[k]){v.file=seen.get(v.id);if(!v.file){const r=await fetch('/api/file/'+v.id,{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw Error('Versão indisponível; recarregue.');v.file=new File([await r.blob()],v.name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}}return s;}const d=await dbReady();return new Promise((ok,fail)=>{const t=d.transaction('state','readonly'),r=t.objectStore('state').get('acervo');r.onsuccess=()=>ok(r.result||empty());r.onerror=()=>fail(r.error);});}
  async function mutate(fn){
   const d=await dbReady();return new Promise((ok,fail)=>{
    const t=d.transaction('state','readwrite'),store=t.objectStore('state'),r=store.get('acervo');let next;
@@ -21,13 +22,13 @@
  }
  function n(tag,txt,parent,cls){const a=document.createElement(tag);a.textContent=txt??'';if(cls)a.className=cls;parent.append(a);return a;}
  function setMessage(s,error=false){el('archive-message').textContent=s;el('archive-message').classList.toggle('error',error);}
- function lock(v){locked=v;for(const a of document.querySelectorAll('[data-archive-control]'))a.disabled=v;el('refresh-audit').disabled=v||!selectedVersion();}
+ function lock(v){locked=v;for(const a of document.querySelectorAll('[data-archive-control]'))a.disabled=v;el('refresh-audit').disabled=v||!selectedVersion();if(remote){for(const id of ['reset-periods','reset-archive'])el(id).disabled=v||globalThis.SEI_ROLE!=='admin';}}
  function dateLabel(v){return new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(v));}
  function inspect(file,kind){
   if(file.size>30*1024*1024||!file.name.toLowerCase().endsWith('.xlsx'))return Promise.reject(Error('Selecione XLSX de até 30 MB.'));
   return file.arrayBuffer().then(buffer=>new Promise((ok,fail)=>{
    if(!session)return fail(Error('Sessão encerrada.'));
-   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v15.js');
+   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v16.js');
    const id=crypto.randomUUID(),active=inspectWorker;
    const timer=setTimeout(()=>{active.terminate();if(inspectWorker===active)inspectWorker=null;pending=null;fail(Error('Tempo limite na leitura.'));},180000);
    pending={fail:()=>{clearTimeout(timer);fail(Error('Sessão encerrada.'));}};
@@ -166,7 +167,7 @@
  async function reanalyse(){
   const v=selectedVersion(),kind=selectedKind,token=epoch;if(!v||locked||!session)return;
   lock(true);el('audit-note').textContent='Localizando células da versão salva…';
-  try{
+  try{if(remote){await seiApi('reanalyse',{id:v.id});await refresh();return;}
    const report=await inspect(new File([v.file],v.name,{type:v.file.type}),kind);
    if(!session||token!==epoch)return;
    if(report.sha256!==v.hash)throw Error('Arquivo salvo não corresponde ao hash original.');
@@ -196,9 +197,9 @@
  function makeLot(plan,sources,period){return {id:plan.manifest.batch_id,period,time:new Date().toISOString(),sources,manifest:plan.manifest,items:plan.items};}
  for(const kind of kinds)el('save-'+kind).onclick=async()=>{
   if(locked||!session)return;const file=el('file-'+kind).files[0];if(!file)return setMessage('Selecione a planilha.',true);
-  if(!confirm('Salvar esta planilha neste navegador? A versão mais antiga será removida quando houver mais de duas.'))return;
+  if(!confirm((remote?'Salvar esta planilha no acervo compartilhado?':'Salvar esta planilha neste navegador?')+' A versão mais antiga será removida quando houver mais de duas.'))return;
   const token=epoch;lock(true);setMessage('Lendo planilha…');
-  try{const report=await inspect(file,kind);if(!session||token!==epoch)return;
+  try{if(remote){const expected=cached?.[kind]?.[0]?.hash||null;await seiApi('version',{kind,expected,file:await seiFile(file)});el('file-'+kind).value='';await refresh();setMessage('Versão salva no servidor.');return;}const report=await inspect(file,kind);if(!session||token!==epoch)return;
    await mutate(s=>{addVersion(s,kind,file,report);return s;});el('file-'+kind).value='';await refresh();setMessage('Versão salva.');
   }catch(e){if(session&&token===epoch)setMessage(e.message,true);}finally{if(token===epoch)lock(false);}
  };
@@ -206,17 +207,27 @@
  el('report-sheet').onchange=()=>{renderReport();};el('report-copy').onchange=()=>{if(cached)renderVersion(cached);};el('period-select').onchange=renderPeriods;el('download-general').onclick=()=>{const v=selectedVersion();if(v)saveBlob(new Blob([JSON.stringify({arquivo:v.name,versao:v.time,...v.report},null,2)],{type:'application/json'}),'indicadores-'+selectedKind+'.json');};
  el('reset-periods').onclick=async()=>{
   const period=el('period-select').value;if(locked||!session||!confirm((period?'Apagar os lotes de '+period+'?':'Apagar todos os lotes quinzenais?')+' As versões das planilhas serão preservadas.'))return;
-  lock(true);try{await mutate(s=>{s.lotes=period?s.lotes.filter(l=>l.period!==period):[];return s;});await refresh();setMessage('Histórico quinzenal limpo.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
+  lock(true);try{if(remote)await seiApi('reset-periods',{period});else await mutate(s=>{s.lotes=period?s.lotes.filter(l=>l.period!==period):[];return s;});await refresh();setMessage('Histórico quinzenal limpo.');if(remote)document.dispatchEvent(new Event('sei:shared-commit'));}catch(e){setMessage(e.message,true);}finally{lock(false);}
  };
  el('reset-archive').onclick=async()=>{
-  if(locked||!session||!confirm('Excluir todas as versões e lotes deste navegador? Baixe as cópias antes de confirmar.'))return;
-  lock(true);try{await mutate(()=>empty());await refresh();setMessage('Acervo local excluído.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
+  if(locked||!session||!confirm((remote?'Excluir todas as versões e lotes compartilhados?':'Excluir todas as versões e lotes deste navegador?')+' Baixe as cópias antes de confirmar.'))return;
+  lock(true);try{if(remote)await seiApi('reset-archive',{});else await mutate(()=>empty());await refresh();setMessage('Acervo excluído.');if(remote)document.dispatchEvent(new Event('sei:shared-commit'));}catch(e){setMessage(e.message,true);}finally{lock(false);}
  };
  async function record(detail){
   if(!session||locked){el('export-status').textContent+=' Acervo ocupado; baixe e salve a cópia manualmente.';return;}
   const {plan,selected,output,original,period}=detail,token=epoch;
   lock(true);setMessage('Salvando lote…');
   try{
+   if(remote){
+    const files=await Promise.all(detail.files.map(async([kind,file])=>({kind,file:await seiFile(file)})));
+    const chosen={};for(const i of plan.items)if(i.decisao)chosen[i.tipo+':'+i.origem]=i.decisao;
+    const data={batch_id:plan.manifest.batch_id,target_sha256:plan.manifest.target_sha256,date:plan.date,period,sources:files,decisions:chosen};
+    if(!cached?.bruta?.[0])data.original=await seiFile(original);
+    const result=await seiApi('commit',data);if(!session||token!==epoch)return;
+    await refresh();setMessage('Lote validado e registrado no servidor.');el('export-status').textContent='Lote registrado no servidor. Baixe a versão atual no acervo.';
+    if(result.version_id){const v=cached.bruta.find(x=>x.id===result.version_id);if(v){const link=el('download-result');link.href=URL.createObjectURL(v.file);link.download=v.name;link.hidden=false;}}
+    document.dispatchEvent(new Event('sei:shared-commit'));return;
+   }
    const result=output?await inspect(output,'bruta'):null;
    const baseline=output?await inspect(original,'bruta'):null;
    if(!session||token!==epoch)return;
