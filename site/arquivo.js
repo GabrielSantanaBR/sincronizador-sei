@@ -1,0 +1,155 @@
+'use strict';
+(()=>{
+ const el=id=>document.getElementById(id),kinds=['bruta','refinada'],labels={bruta:'Bruta',refinada:'Refinada'};
+ let db=null,session=false,epoch=0,locked=false,inspectWorker=null,pending=null,selectedKind='bruta',cached=null;
+ const dbReady=()=>new Promise((ok,fail)=>{
+  if(db)return ok(db);
+  const request=indexedDB.open('sei-acervo-local-v1',1);
+  request.onupgradeneeded=()=>{request.result.createObjectStore('state');};
+  request.onsuccess=()=>{db=request.result;db.onversionchange=()=>{db.close();db=null;};ok(db);};
+  request.onerror=()=>fail(request.error);
+  request.onblocked=()=>fail(Error('Feche outras abas do sistema.'));
+ });
+ const empty=()=>({bruta:[],refinada:[],lotes:[]});
+ async function read(){const d=await dbReady();return new Promise((ok,fail)=>{const t=d.transaction('state','readonly'),r=t.objectStore('state').get('acervo');r.onsuccess=()=>ok(r.result||empty());r.onerror=()=>fail(r.error);});}
+ async function mutate(fn){
+  const d=await dbReady();return new Promise((ok,fail)=>{
+   const t=d.transaction('state','readwrite'),store=t.objectStore('state'),r=store.get('acervo');let next;
+   r.onsuccess=()=>{try{next=fn(r.result||empty());store.put(next,'acervo');}catch(e){t.abort();fail(e);}};
+   t.oncomplete=()=>ok(next);t.onabort=()=>fail(t.error||Error('Operação cancelada.'));t.onerror=()=>fail(t.error);
+  });
+ }
+ function n(tag,txt,parent,cls){const a=document.createElement(tag);a.textContent=txt??'';if(cls)a.className=cls;parent.append(a);return a;}
+ function setMessage(s,error=false){el('archive-message').textContent=s;el('archive-message').classList.toggle('error',error);}
+ function lock(v){locked=v;for(const a of document.querySelectorAll('[data-archive-control]'))a.disabled=v;}
+ function dateLabel(v){return new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(new Date(v));}
+ function inspect(file,kind){
+  if(file.size>30*1024*1024||!file.name.toLowerCase().endsWith('.xlsx'))return Promise.reject(Error('Selecione XLSX de até 30 MB.'));
+  return file.arrayBuffer().then(buffer=>new Promise((ok,fail)=>{
+   if(!session)return fail(Error('Sessão encerrada.'));
+   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v13.js');
+   const id=crypto.randomUUID(),active=inspectWorker;
+   const timer=setTimeout(()=>{active.terminate();if(inspectWorker===active)inspectWorker=null;pending=null;fail(Error('Tempo limite na leitura.'));},180000);
+   pending={fail:()=>{clearTimeout(timer);fail(Error('Sessão encerrada.'));}};
+   active.onmessage=({data:m})=>{if(m.id!==id)return;clearTimeout(timer);pending=null;m.error?fail(Error(m.error)):ok(m.report);};
+   active.onerror=()=>{clearTimeout(timer);pending=null;active.terminate();inspectWorker=null;fail(Error('Falha na leitura da planilha.'));};
+   active.postMessage({id,kind,buffer},[buffer]);
+  }));
+ }
+ function addVersion(state,kind,file,report){
+  const old=state[kind]||[];
+  if(old[0]?.hash===report.sha256)return;
+  state[kind]=[{id:crypto.randomUUID(),hash:report.sha256,name:file.name,time:new Date().toISOString(),file,report},...old.filter(v=>v.hash!==report.sha256)].slice(0,2);
+ }
+ function saveBlob(file,name){const a=document.createElement('a'),url=URL.createObjectURL(file);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+ async function refresh(){
+  const token=epoch,s=await read();if(!session||token!==epoch)return;
+  cached=s;render(s);
+ }
+ function render(s){
+  for(const kind of kinds){
+   const root=el('versions-'+kind);root.replaceChildren();
+   if(!s[kind].length)n('p','Nenhuma versão salva.',root);
+   s[kind].forEach((v,i)=>{
+    const row=n('div','',root,'version-row'),body=n('div','',row,'version-info');
+    n('strong',i===0?'Versão atual':'Versão anterior',body);n('span',v.name,body);n('small',dateLabel(v.time),body);
+    const b=n('button','Baixar',row,'secondary');b.type='button';b.onclick=()=>saveBlob(v.file,v.name);
+    if(kind==='bruta'){const use=n('button','Usar na sincronização',row,'secondary');use.type='button';use.onclick=()=>{
+     if(typeof busy!=='undefined'&&busy)return;
+     const tr=new DataTransfer();tr.items.add(new File([v.file],v.name,{type:v.file.type}));el('target').files=tr.files;el('target').onchange();el('tab-import').click();
+    };}
+   });
+  }
+  const v=s[selectedKind][0];el('report-version').textContent=v?v.name+' · '+dateLabel(v.time):'Nenhuma versão salva.';
+  const pick=el('report-sheet'),before=pick.value;pick.replaceChildren();
+  for(const t of v?.report.tabs||[])pick.add(new Option(t.name,t.name));
+  if([...pick.options].some(o=>o.value===before))pick.value=before;
+  renderReport();
+  const lotPick=el('period-select'),last=lotPick.value;lotPick.replaceChildren(new Option('Todas as quinzenas',''));
+  for(const period of [...new Set(s.lotes.map(l=>l.period))].sort().reverse())lotPick.add(new Option(period,period));
+  if([...lotPick.options].some(o=>o.value===last))lotPick.value=last;
+  renderPeriods();
+ }
+ function table(parent,headers,rows){
+  const wrap=n('div','',parent,'table-wrap'),t=n('table','',wrap,'history-table'),h=n('thead','',t),hr=n('tr','',h);
+  for(const v of headers)n('th',v,hr);
+  const b=n('tbody','',t);for(const row of rows){const tr=n('tr','',b);for(const v of row)n('td',v===null||v===undefined||v===''?'—':String(v),tr);}
+ }
+ function metrics(parent,items){const box=n('div','',parent,'counts archive-counts');for(const [name,v] of items){const c=n('div','',box,'count');n('strong',v,c);n('span',name,c);}}
+ function bars(parent,values){const max=Math.max(1,...values.map(x=>x[1]));for(const [name,v] of values){const r=n('div','',parent,'dash-bar');const h=n('div','',r,'dash-bar-label');n('span',name,h);n('strong',v,h);const p=n('progress','',r);p.max=max;p.value=v;p.setAttribute('aria-label',name+': '+v);}}
+ function renderReport(){
+  const root=el('archive-report');root.replaceChildren();const v=cached?.[selectedKind]?.[0];const t=v?.report.tabs.find(x=>x.name===el('report-sheet').value);if(!t)return;
+  if(t.kind==='tabela'){
+   table(root,t.headers,t.rows);
+   n('p','Valores conforme a planilha. Totais informados na própria aba; lacunas não são zero.',root,'subtle');
+   return;
+  }
+  metrics(root,[['Registros',t.total],['SEIs principais duplicados',t.duplicados]]);
+  const grid=n('div','',root,'report-grid');
+  for(const f of t.fields){
+   const details=n('details','',grid,'report-field');const title=n('summary','',details);n('strong',f.name,title);n('span',f.missing+' vazios',title);
+   if(f.values){const all=Object.entries(f.values).sort((a,b)=>b[1]-a[1]);bars(details,all.slice(0,10));if(all.length>10){const d=n('details','',details);n('summary','Ver todos ('+all.length+')',d);table(d,['Valor','Registros'],all);}}
+   if(f.months)table(details,['Ano/mês','Registros'],Object.entries(f.months));
+  }
+ }
+ function summarize(lots){
+  const rows=lots.flatMap(l=>l.items),count=k=>rows.filter(x=>x.status===k).length;
+  return [['Lotes',lots.length],['Analisados',rows.length],['Novos',count('NOVO')],['Alterados',count('ATUALIZADO')],['Só revisão',count('SÓ REVISÃO')],['Bloqueados',count('CONFLITO')],['Sem alteração',count('SEM ALTERAÇÃO')],['Células alteradas',rows.reduce((a,x)=>a+x.alteracoes.length,0)]];
+ }
+ function renderPeriods(){
+  const root=el('period-report');root.replaceChildren();const p=el('period-select').value,lots=(cached?.lotes||[]).filter(l=>!p||l.period===p).sort((a,b)=>b.time.localeCompare(a.time));
+  if(!lots.length){n('p','Nenhum lote registrado.',root);return;}
+  metrics(root,summarize(lots));
+  const sources=['1','2','3','4','5','DEFOF'],rows=lots.flatMap(l=>l.items);
+  table(root,['Fonte','Analisados','Novos','Alterados','Só revisão','Bloqueados','Consolidados'],sources.map(k=>{const x=rows.filter(i=>i.tipo===k),ct=s=>x.filter(i=>i.status===s).length;return[k==='DEFOF'?k:k+'ª CPPAD',x.length,ct('NOVO'),ct('ATUALIZADO'),ct('SÓ REVISÃO'),ct('CONFLITO'),ct('SUBSTITUÍDO')];}));
+  for(const l of lots){const d=n('details','',root,'history-entry');const s=n('summary','',d);n('strong',l.period+' · '+dateLabel(l.time),s);n('span',l.sources.length+'/6 fontes · '+l.items.length+' registros',s);
+   const b=n('button','Baixar relatório do lote',d,'secondary');b.onclick=()=>saveBlob(new Blob([JSON.stringify(l,null,2)],{type:'application/json'}),'lote-'+l.period+'-'+l.id.slice(0,10)+'.json');
+   table(d,['Fonte','SEI','Linha SUPRA','Situação','Alterações'],l.items.map(i=>[i.fonte,i.sei,i.destino,i.status,i.alteracoes.map(a=>a.coluna+': '+String(a.antes??'—')+' → '+String(a.depois??'—')).join(' | ')]));
+  }
+ }
+ function periodOf(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d))throw Error('Informe a data da quinzena.');return d.slice(0,7)+' · '+(Number(d.slice(8))<=15?'1ª quinzena':'2ª quinzena');}
+ function makeLot(plan,sources,period){return {id:plan.manifest.batch_id,period,time:new Date().toISOString(),sources,manifest:plan.manifest,items:plan.items};}
+ for(const kind of kinds)el('save-'+kind).onclick=async()=>{
+  if(locked||!session)return;const file=el('file-'+kind).files[0];if(!file)return setMessage('Selecione a planilha.',true);
+  if(!confirm('Salvar esta planilha neste navegador? A versão mais antiga será removida quando houver mais de duas.'))return;
+  const token=epoch;lock(true);setMessage('Lendo planilha…');
+  try{const report=await inspect(file,kind);if(!session||token!==epoch)return;
+   await mutate(s=>{addVersion(s,kind,file,report);return s;});el('file-'+kind).value='';await refresh();setMessage('Versão salva.');
+  }catch(e){if(session&&token===epoch)setMessage(e.message,true);}finally{if(token===epoch)lock(false);}
+ };
+ el('report-kind').onchange=()=>{selectedKind=el('report-kind').value;if(cached)render(cached);};
+ el('report-sheet').onchange=renderReport;el('period-select').onchange=renderPeriods;
+ el('reset-periods').onclick=async()=>{
+  if(locked||!session||!confirm('Apagar todos os lotes do dashboard quinzenal? As versões das planilhas serão preservadas.'))return;
+  lock(true);try{await mutate(s=>{s.lotes=[];return s;});await refresh();setMessage('Histórico quinzenal limpo.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
+ };
+ el('reset-archive').onclick=async()=>{
+  if(locked||!session||!confirm('Excluir todas as versões e lotes deste navegador? Baixe as cópias antes de confirmar.'))return;
+  lock(true);try{await mutate(()=>empty());await refresh();setMessage('Acervo local excluído.');}catch(e){setMessage(e.message,true);}finally{lock(false);}
+ };
+ async function record(detail){
+  if(!session||locked){el('export-status').textContent+=' Acervo ocupado; cópia disponível para baixar e salvar manualmente.';return;}
+  const {plan,selected,output,original,period}=detail,token=epoch;
+  lock(true);setMessage('Salvando lote…');
+  try{
+   const result=output?await inspect(output,'bruta'):null;
+   const baseline=output?await inspect(original,'bruta'):null;
+   if(!session||token!==epoch)return;
+   await mutate(s=>{
+    if(s.lotes.some(l=>l.id===plan.manifest.batch_id))return s;
+    if(result){
+     if(baseline.sha256!==plan.manifest.target_sha256)throw Error('A planilha de origem mudou.');
+     if(s.bruta[0]&&s.bruta[0].hash!==baseline.sha256)throw Error('O acervo tem outra versão atual. Baixe a cópia e confira antes de substituir.');
+     addVersion(s,'bruta',original,baseline);addVersion(s,'bruta',output,result);
+    }
+    s.lotes.push(makeLot(plan,selected,periodOf(period)));return s;
+   });
+   await refresh();setMessage('Lote registrado.');el('export-status').textContent+=' · Quinzena registrada no acervo local.';
+  }catch(e){if(session&&token===epoch){setMessage(e.message,true);el('export-status').textContent+=' · Acervo não atualizado: '+e.message;}}
+  finally{if(token===epoch)lock(false);}
+ }
+ document.addEventListener('sei:archive-export',e=>record(e.detail));
+ document.addEventListener('sei:login',()=>{session=true;epoch++;lock(false);const d=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const p=Object.fromEntries(d.map(x=>[x.type,x.value]));el('batch-period').value=p.year+'-'+p.month+'-'+p.day;refresh().catch(e=>setMessage('Armazenamento indisponível: '+e.message,true));});
+ document.addEventListener('sei:logout',()=>{session=false;epoch++;inspectWorker?.terminate();inspectWorker=null;pending?.fail();pending=null;cached=null;for(const id of ['versions-bruta','versions-refinada','archive-report','period-report'])el(id).replaceChildren();for(const k of kinds)el('file-'+k).value='';setMessage('');lock(false);});
+ document.addEventListener('sei:archive-open',()=>{if(session)refresh().catch(e=>setMessage(e.message,true));});
+})();
