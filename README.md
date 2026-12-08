@@ -4,8 +4,9 @@ Aplicativo estático, processamento local no navegador, sem upload das planilhas
 
 ## Regras
 - Busca primeiro SEI nas colunas A/H, fallback segundo, sem espaços. Reporta todas as linhas encontradas e protege duplicidades ambíguas.
-- Comissão de origem deve coincidir com CPPAD do destino, salvo DEFOF, que é a fonte superior de fase. Não muda a comissão existente. Avisos precisam ser conferidos.
-- Existentes: somente fase (se diferente) e data de revisão. Inclusões: campos correspondentes, comissão, data, ao final. DEFOF vence fase não vazia de qualquer comissão no mesmo lote. Novo processo exclusivo DEFOF requer comissão identificada.
+- Comissão de origem deve coincidir com CPPAD do destino quando cadastrada; não substitui uma comissão preenchida. Na 2ª/3ª/4ª CPPAD, preenche dados faltantes com correspondência comprovada. Duplicidade só é desambiguada por comissão e data de instauração exatas e únicas. Avisos precisam ser conferidos.
+- Existentes: fase, revisão e preenchimento seguro de H/I/K na 2ª/3ª/4ª CPPAD; preserva campos divergentes. Inclusões ao final. DEFOF vence fase não vazia de qualquer comissão no mesmo lote, nunca um lote anterior. Novo processo exclusivo DEFOF requer comissão identificada.
+- 4ª CPPAD: somente XLSX abaixo do último separador vermelho vazio, confirmado pelo estilo real. Sem separador reconhecido, bloqueia a importação. `finalizado Comissão` não significa PAD finalizado: preserva a fase existente e aponta aviso; novos processos com essa fase ficam bloqueados. SEIs agregados continuam pendentes de revisão.
 - Formatos por cabeçalho, não por posição. DEFOF real ainda precisa de homologação: cabeçalhos não reconhecidos ou ambíguos bloqueiam a análise. Não usar dados oficiais no repositório.
 - Exporta nova cópia, verifica componentes XLSX e células não autorizadas. Datas gravadas no padrão dd/mm/aaaa; estilos antigos não são reformatados globalmente para preservar as demais abas.
 

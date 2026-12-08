@@ -17,7 +17,7 @@ def commission(v):
 def phase(v):
  key=canon(v)
  if key in ('RELATORIO','RELATORIO FINAL'):return 'RELATÓRIO FINAL'
- known={'INSTRUCAO':'INSTRUÇÃO','DEFESA':'DEFESA','FINALIZADO':'FINALIZADO','SOBRESTADO':'SOBRESTADO','REEXAME':'REEXAME'}
+ known={'INSTRUCAO':'INSTRUÇÃO','DEFESA':'DEFESA','FINALIZADO':'FINALIZADO','SOBRESTADO':'SOBRESTADO','SOBRESTAMENTO':'SOBRESTADO','REEXAME':'REEXAME'}
  return known.get(key,str(v).strip())
 HEADERS={
  'a':('Nº DO PROCESSO','Nº PROCESSO','PROCESSO','SEI','NÚMERO DO PROCESSO','SEI PRINCIPAL'),
@@ -39,10 +39,30 @@ def mapping(headers):
   if len(hits)>1:raise ValueError('Cabeçalho ambíguo: '+k.upper())
   if hits:found[k]=hits[0]
  return found
+def last_red_separator(b,h,m):
+ """Only an empty, solid-red row spanning mapped fields is a separator."""
+ st=xml(b.z.read('xl/styles.xml'))
+ red=set()
+ for i,f in enumerate(st.find(Q('fills'))):
+  p=f.find(Q('patternFill'))
+  if p is None or p.get('patternType')!='solid':continue
+  fg=p.find(Q('fgColor'))
+  if fg is not None and ((fg.get('rgb') or '').upper()[-6:]=='FF0000' or fg.get('indexed') in ('2','10')):red.add(i)
+ redstyles={str(i) for i,x in enumerate(st.find(Q('cellXfs'))) if int(x.get('fillId','0')) in red}
+ core={m[k] for k in ('a','d','b','c','i','l') if k in m}
+ cuts=[]
+ for r in sorted(b.rows):
+  if r<=h or b.hascontent(r):continue
+  cells=b.cells(r)
+  if core and all(c in cells and cells[c].get('s','0') in redstyles for c in core):cuts.append(r)
+ if not cuts:raise ValueError('4ª CPPAD: separador vermelho não identificado. Importação bloqueada para evitar lotes antigos.')
+ return cuts[-1]
+
 def read_input(path,kind):
  """Select a uniquely recognized sheet/header; do not guess positional layouts."""
  path=Path(path); candidates=[]
  if path.suffix.lower()=='.xls':
+  if kind=='4':raise ValueError('4ª CPPAD: use XLSX para conferir o último separador vermelho.')
   import xlrd
   book=xlrd.open_workbook(str(path),on_demand=True)
   try:
@@ -82,15 +102,16 @@ def read_input(path,kind):
   try:
    title=' '.join(str(b.value(x) or '') for r in b.rows if r<h for x in b.cells(r).values())
    rows=[]
+   cut=last_red_separator(b,h,m) if kind=='4' else h
    for r in sorted(b.rows):
-    if r<=h:continue
+    if r<=cut:continue
     v={}
     for k,c in m.items():
      x=b.cells(r).get(c)
      if x is not None and (x.get('t')=='e' or x.find(Q('f')) is not None):raise ValueError(f'{SOURCES[kind]}: fórmula ou erro na linha {r}, coluna {c}.')
      v[k]=b.value(x)
     if b.date1904 and isinstance(v.get('i'),(int,float)):v['i']+=1462
-    if any(not BLANK(x) for x in v.values()):rows.append((r,v))
+    if any(not BLANK(v.get(k)) for k in ('a','d')):rows.append((r,v))
   finally:b.close()
  else:raise ValueError('Formato de origem não suportado.')
  # A fonte é escolhida pelo operador; títulos inequívocos inconsistentes são bloqueados.
@@ -142,13 +163,22 @@ def plan_batch(inputs,dest,today=None):
      conflict([item],'Comissão informada na linha diverge da fonte selecionada.');continue
     found=p or q
     if len(found)>1:
-     conflict([item],'SEI prioritário identifica várias linhas.');continue
+     try:
+      dt=dateval(v.get('i'))
+      same=[r for r in found if kind!='DEFOF' and commission(b.get(r,'K'))==kind and not BLANK(b.get(r,'I')) and dateval(b.get(r,'I'))==dt]
+     except ValueError:same=[]
+     if len(same)==1:
+      found=set(same);warn(item,'SEI duplicado: linha identificada pela comissão e data de instauração; demais linhas preservadas.')
+     else:
+      conflict([item],'SEI prioritário identifica várias linhas.');continue
     if found:
      r=next(iter(found));item['destino']=r;item['comissao']=str(b.get(r,'K') or 'Não definida')
      item['pesquisa']='SEI principal' if p else 'SEI alternativo'
      if p and q-{r}:warn(item,'O SEI alternativo também aponta para outra linha; prevalece a pesquisa principal.')
-     if kind!='DEFOF' and commission(b.get(r,'K'))!=kind:
+     if kind!='DEFOF' and not BLANK(b.get(r,'K')) and commission(b.get(r,'K'))!=kind:
       conflict([item],'Registro não pertence à comissão selecionada; preservado.');continue
+     if kind not in ('2','3','4','DEFOF') and BLANK(b.get(r,'K')):
+      conflict([item],'Comissão ausente; formato ainda não homologado para complemento.');continue
      if kind=='DEFOF' and not BLANK(v.get('k')) and commission(v['k'])!=commission(b.get(r,'K')):
       warn(item,'Comissão informada pela DEFOF diverge do cadastro; comissão original preservada.')
      groups[r].append(item)
@@ -209,7 +239,7 @@ def plan_batch(inputs,dest,today=None):
      # Original number in A; instituted/primary number in H, as in the approved test.
      a,d=base['sei'],base['alternativo']
      allkeys={k for i in g for k in (i['sei'],i['alternativo']) if k}
-     changes['A']=d or a
+     changes['A']=(a or d) if base['tipo'] in ('2','4') else (d or a)
      remaining=allkeys-{changes['A']}
      if remaining:changes['H']=next(iter(remaining))
      changes['K']=base['comissao']
@@ -217,14 +247,30 @@ def plan_batch(inputs,dest,today=None):
       # Commission supplies metadata; DEFOF fills missing metadata for new rows only.
       val=next((i['v'][k] for i in [base]+[x for x in priority if x is not base] if not BLANK(i['v'].get(k))),None)
       if not BLANK(val):changes[c]=dateval(val) if c=='I' else str(val).strip()
+    if not fresh and base['tipo'] in ('2','3','4'):
+     original,inst=(base['sei'],base['alternativo']) if base['tipo'] in ('2','4') else (base['alternativo'],base['sei'])
+     if BLANK(old['K']):changes['K']=SOURCES[base['tipo']]
+     if inst and original and norm(old['A'])==original and inst!=original:
+      if BLANK(old['H']) and not (idx.get(inst,set())-{r}):changes['H']=inst
+      elif norm(old['H'])!=inst:warn(base,'Processo instaurado divergente ou associado a outra linha; preservado.')
+     if not BLANK(base['v'].get('i')):
+      try:
+       incoming=dateval(base['v']['i'])
+       if BLANK(old['I']):changes['I']=incoming
+       elif dateval(old['I'])!=incoming:warn(base,'Data de instauração divergente; preservada para conferência.')
+      except ValueError:warn(base,'Data de instauração inválida ou não reconhecida; preservada.')
     val=winner['v'].get('l')
+    if canon(val)=='FINALIZADO COMISSAO':
+     warn(winner,'Encerramento na comissão não confirma conclusão do PAD; fase anterior preservada.')
+     if fresh:raise ValueError('Novo processo com fase finalizado Comissão sem equivalência homologada.')
+     val=None
     if not BLANK(val) and not equivalent(phase(old['L']) if not BLANK(old['L']) else '',phase(val),'L'):
      changes['L']=phase(val)
      if not fresh and (canon(old['L'])=='FINALIZADO' or not BLANK(old['O']) or not BLANK(old['P'])):
       warn(winner,'Fase alterada em processo com conclusão/resultado cadastrado; esses dados serão preservados.')
     if not fresh and any(b.isformula(r,c) for c in set(changes)|{'R'}):raise ValueError('Fase ou revisão contém fórmula protegida.')
     changes['R']=serial(today)
-    winner.update(status='NOVO' if fresh else ('ATUALIZADO' if 'L' in changes else 'SÓ REVISÃO'),motivo='DEFOF prevalece' if winner['tipo']=='DEFOF' else winner['pesquisa'],alteracoes=[{'coluna':c,'campo':LABEL[c],'antes':old[c],'depois':v} for c,v in changes.items()])
+    winner.update(status='NOVO' if fresh else ('ATUALIZADO' if any(c!='R' for c in changes) else 'SÓ REVISÃO'),motivo='DEFOF prevalece' if winner['tipo']=='DEFOF' else winner['pesquisa'],alteracoes=[{'coluna':c,'campo':LABEL[c],'antes':old[c],'depois':v} for c,v in changes.items()])
     for i in g:
      if i is winner:continue
      i.update(status='SUBSTITUÍDO',motivo='Fase consolidada pela '+winner['fonte'],alteracoes=[])

@@ -22,6 +22,9 @@ def source(path,kind,rows):
  w=Workbook();s=w.active;s.title='COPPAD' if kind!='DEFOF' else 'DEFOF'
  s.append([f'COMISPD{kind} - 01/12/2026' if kind!='DEFOF' else 'DEFOF'])
  s.append(['Nº DO PROCESSO','ÓRGÃO DE ORIGEM','ASSUNTO','Nº DO PROCESSO INSTAURADO','DATA DE INSTAURAÇÃO','FASE','PREVISÃO DE TÉRMINO','ANOTAÇÕES','CPPAD'])
+ if kind=='4':
+  from openpyxl.styles import PatternFill
+  for c in range(1,10):s.cell(3,c).fill=PatternFill('solid',fgColor='FF0000')
  for row in rows:s.append(row)
  w.save(path)
 def row(a,d=None,l='DEFESA',k=None):return [a,'OUTRA ORIGEM','OUTRO ASSUNTO',d,date(2026,11,25),l,date(2026,12,20),'NOVA ANOTAÇÃO',k]
@@ -77,5 +80,42 @@ class Rules(unittest.TestCase):
   s=self.src('1',[row(key(1))]);p=plan_batch([s],self.master,self.today)
   source(s[1],'1',[row(key(1),None,'REEXAME')])
   with self.assertRaises(ValueError):apply(p,self.p/'result.xlsx')
+
+ def test_fourth_last_separator_and_missing_separator(self):
+  k,p=self.src('4',[row(key(4),key(24),'DEFESA')])
+  w=load_workbook(p);s=w.active
+  from openpyxl.styles import PatternFill
+  for c in range(1,10):s.cell(5,c).fill=PatternFill('solid',fgColor='FF0000')
+  s.append(row(key(4),key(24),'INSTRUÇÃO'));w.save(p)
+  plan=plan_batch([(k,p)],self.master,self.today)
+  self.assertEqual([x['origem'] for x in plan['items']],[6])
+  w=load_workbook(p);s=w.active
+  for r in (3,5):
+   for c in range(1,10):s.cell(r,c).fill=PatternFill()
+  w.save(p)
+  with self.assertRaisesRegex(ValueError,'separador vermelho'):plan_batch([(k,p)],self.master,self.today)
+ def test_old_def_of_does_not_override_new_batch(self):
+  w=load_workbook(self.master);s=w['SUPRA'];s['Q3']='DEFOF';s['L3']='FINALIZADO';w.save(self.master)
+  a=plan_batch([self.src('2',[row(key(2),key(22),'INSTRUÇÃO')])],self.master,self.today)['items'][0]
+  self.assertEqual(a['status'],'ATUALIZADO')
+  self.assertEqual(next(x['depois'] for x in a['alteracoes'] if x['coluna']=='L'),'INSTRUÇÃO')
+  self.assertTrue(a['avisos'])
+ def test_missing_data_and_duplicate_date(self):
+  w=load_workbook(self.master);s=w['SUPRA'];s['K3']=None;s['H3']=None;s['I3']=None
+  s['A7']=key(1);s['K7']='1ª CPPAD';s['I7']=date(2026,10,1);w.save(self.master)
+  a=plan_batch([self.src('2',[row(key(2),key(22))])],self.master,self.today)['items'][0]
+  self.assertEqual({x['coluna'] for x in a['alteracoes']},{'H','I','K','L','R'})
+  r=row(key(1));r[4]=date(2026,1,1)
+  a=plan_batch([self.src('1',[r])],self.master,self.today)['items'][0]
+  self.assertEqual(a['destino'],2);self.assertTrue(a['avisos'])
+ def test_commission_closed_is_not_pad_closed(self):
+  a=plan_batch([self.src('4',[row(key(4),key(24),'finalizado Comissão')])],self.master,self.today)['items'][0]
+  self.assertEqual(a['status'],'SÓ REVISÃO');self.assertEqual([x['coluna'] for x in a['alteracoes']],['R']);self.assertTrue(a['avisos'])
+  a=plan_batch([self.src('4',[row(key(99),key(98),'finalizado Comissão')])],self.master,self.today)['items'][0]
+  self.assertEqual(a['status'],'CONFLITO')
+ def test_new_fourth_roles(self):
+  a=plan_batch([self.src('4',[row(key(99),key(98),'INSTRUÇÃO')])],self.master,self.today)['items'][0]
+  self.assertEqual({x['coluna']:x['depois'] for x in a['alteracoes']}['A'],key(99))
+  self.assertEqual({x['coluna']:x['depois'] for x in a['alteracoes']}['H'],key(98))
 
 if __name__=='__main__':unittest.main()
