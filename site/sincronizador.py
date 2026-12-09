@@ -286,57 +286,7 @@ def apply(p,output):
    end=max([p['last'],int(m[1])]+new)
    af.set('ref',f'A1:R{end}')
    for dn in b.w.findall(f'{Q("definedNames")}/{Q("definedName")}'):
-    if dn.get('name')=='_xlnm._FilterDatabase' and dn.get('localSheetId')==str(b.idx):dn.text='SUPRA!$A$1:$R
-  for row in sorted(b.data.findall(Q('row')),key=lambda x:int(x.get('r'))):b.data.remove(row);b.data.append(row)
-  calc=b.w.find(Q('calcPr'))
-  if calc is not None:calc.set('fullCalcOnLoad','1');calc.set('forceFullCalc','1')
-  replacements={b.part:serialize(b.root),'xl/workbook.xml':serialize(b.w),'xl/styles.xml':serialize(style_root)}
-  fd,tmp=tempfile.mkstemp(suffix='.xlsx',dir=out.parent);os.close(fd)
-  with ZipFile(tmp,'w') as z:
-   for info in b.z.infolist():z.writestr(info,replacements.get(info.filename,b.z.read(info.filename)))
-  verify(dest,tmp,p,items,b.part,serialize(style_root))
-  if digest(src)!=p['source_hash'] or digest(dest)!=p['dest_hash'] or any(digest(path)!=h for path,h in p.get('sources',{}).items()):raise ValueError('Arquivo original mudou durante a gravação. Resultado descartado.')
-  try:
-   if __import__('sys').platform=='emscripten':raise NotImplementedError('MEMFS não oferece hard links')
-   os.link(tmp,out)
-  except (OSError,NotImplementedError,AttributeError):
-   created=False
-   try:
-    with open(out,'xb') as f:
-     created=True
-     with open(tmp,'rb') as stream:shutil.copyfileobj(stream,f)
-   except Exception:
-    if created:out.unlink(missing_ok=True)
-    raise
-  return out
- finally:
-  b.close()
-  if tmp:Path(tmp).unlink(missing_ok=True)
-
-def verify(old,new,p,items,part,expected_styles):
- a=Book(old,'SUPRA');b=Book(new,'SUPRA')
- try:
-  if b.z.testzip() or set(a.z.namelist())!=set(b.z.namelist()):raise ValueError('Pacote XLSX inválido.')
-  if b.z.read('xl/styles.xml')!=expected_styles:raise ValueError('Estilos de data não correspondem ao plano.')
-  for n in a.z.namelist():
-   if n not in (part,'xl/workbook.xml','xl/styles.xml') and a.z.read(n)!=b.z.read(n):raise ValueError('Componente não autorizado foi alterado: '+n)
-  allowed={(i['destino'],c['coluna']):c['depois'] for i in items for c in i['alteracoes']}
-  fresh={i['destino'] for i in items if i['status']=='NOVO'}
-  for r in set(a.rows)|set(b.rows):
-   ac,bc=a.cells(r),b.cells(r)
-   for c in set(ac)|set(bc):
-    x,y=ac.get(c),bc.get(c)
-    if (r,c) in allowed:
-     if b.value(y)!=allowed[r,c] or b.isformula(r,c):raise ValueError(f'Falha de validação: {c}{r}')
-    elif r in fresh and c in set('ABCDEFGHIJKLMNOPQR') and BLANK(a.value(x)) and BLANK(b.value(y)) and not a.isformula(r,c) and not b.isformula(r,c):continue
-    elif x is None or y is None or ET.tostring(x)!=ET.tostring(y):raise ValueError(f'Célula não autorizada mudou: {c}{r}')
-  for node in a.root:
-   if node.tag in (Q('sheetData'),Q('dimension'),Q('autoFilter')):continue
-   other=b.root.find(node.tag) if node.tag!=Q('conditionalFormatting') else None
-   if node.tag!=Q('conditionalFormatting') and (other is None or ET.tostring(node)!=ET.tostring(other)):raise ValueError('Estrutura da aba alterada.')
-  if [ET.tostring(x) for x in a.root.findall(Q('conditionalFormatting'))]!=[ET.tostring(x) for x in b.root.findall(Q('conditionalFormatting'))]:raise ValueError('Formatação condicional alterada.')
- finally:a.close();b.close()
-+str(end)
+    if dn.get('name')=='_xlnm._FilterDatabase' and dn.get('localSheetId')==str(b.idx):dn.text='SUPRA!$A$1:$R$'+str(end)
   for row in sorted(b.data.findall(Q('row')),key=lambda x:int(x.get('r'))):b.data.remove(row);b.data.append(row)
   calc=b.w.find(Q('calcPr'))
   if calc is not None:calc.set('fullCalcOnLoad','1');calc.set('forceFullCalc','1')

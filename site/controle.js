@@ -22,7 +22,7 @@
   const t=epoch;
   try{const data=await seiApi('process',{row,version:queryVersion});if(!valid(t))return;const root=el('process-detail');root.replaceChildren();root.hidden=false;
    n('h2','SUPRA · Linha '+row,root);table(root,['Célula','Campo','Valor'],data.fields.map(f=>[f.cell,f.name,f.value]));
-   n('h2','Alterações registradas no sistema',root);if(data.history.length)table(root,['Data','Usuário','Lote','Linha','Alteração'],data.history.map(h=>[new Date(h.stamp).toLocaleString('pt-BR'),h.user,h.batch.slice(0,12),h.row,h.change]));else n('p','Nenhuma alteração registrada desde a implantação deste histórico.',root);
+   n('h2','Alterações registradas no sistema',root);if(data.duplicate)n('p','Identificador compartilhado por mais de uma linha; histórico individual não atribuído automaticamente.',root,'warning');if(data.history.length)table(root,['Data','Usuário','Lote','Linha','Alteração'],data.history.map(h=>[new Date(h.stamp).toLocaleString('pt-BR'),h.user,h.batch.slice(0,12),h.row,h.change]));else n('p','Nenhuma alteração registrada desde a implantação deste histórico.',root);
   }catch(e){if(valid(t))el('process-message').textContent=e.message;}
  }
  function go(filter='',q=''){el('process-filter').value=filter;el('process-search').value=q;el('tab-processes').click();}
