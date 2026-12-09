@@ -43,3 +43,6 @@ O Railway usa uma API autenticada por cookie HttpOnly/Secure/SameSite, usuários
 Testes da API (`tests/test_server.py`): login, requisição de origem não autorizada, arquivos privados, permissões de operador, versionamento, conflito de hash, lote reexecutado e idempotente, limpeza sem apagar versões, registro de operações e logout. Senhas são alteráveis por formulário mascarado. Limite de 30 MB por arquivo e 90 MB por lote; volume inicial de 500 MB. O uso de dados reais exige autorização e política de retenção/backup.
 
 Rotação de credenciais Railway: atualizar os hashes/salts em SEI_USERS_JSON e definir um novo identificador SEI_CREDENTIAL_ROTATION. Na inicialização a rotação é aplicada uma única vez, encerra sessões dos usuários configurados e preserva o acervo. Reinícios não redefinem senhas alteradas posteriormente pelos usuários.
+
+### v17 · Interface mais leve
+Navegação compacta, superfícies sem contornos redundantes, uploads em uma linha por fonte, tabelas com linhas alternadas, tipografia mais leve, regras do lote em detalhes expansíveis, textos reduzidos e manutenção do acervo separada. Nenhuma alteração de regras de sincronização, esquema de dados, credenciais ou arquivos.

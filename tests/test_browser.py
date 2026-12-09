@@ -21,8 +21,8 @@ def run():
     page.on('dialog',lambda dialog:dialog.accept())
     page.on('console',lambda msg:print('Browser:',msg.text[:400]) if msg.type=='error' else None)
     page.on('pageerror',lambda err:print('Page error:',err))
-    page.goto(f'http://127.0.0.1:{server.server_port}/atualizar-v16.html')
-    expect(page.locator('.brand small')).to_contain_text('v16')
+    page.goto(f'http://127.0.0.1:{server.server_port}/atualizar-v17.html')
+    expect(page.locator('.brand small')).to_contain_text('v17')
     expect(page.locator('#workspace')).not_to_be_visible()
     page.set_viewport_size({'width':375,'height':740})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -54,6 +54,16 @@ def run():
     page.locator('#tab-import').click()
     assert page.locator('#sources .file-zone').count()==6
     assert page.locator('#sources').evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length") == 3
+    assert page.locator('.upload-workspace').evaluate("e => getComputedStyle(e).borderTopWidth") == '0px'
+    assert page.locator('#master-slot .file-zone').evaluate('e => e.getBoundingClientRect().height') <= 100
+    expect(page.locator('.rules-note')).not_to_have_attribute('open','')
+    page.locator('.rules-note summary').click()
+    expect(page.locator('.rules-note p')).to_contain_text('última linha vermelha')
+    page.locator('.rules-note summary').click()
+    page.set_viewport_size({'width':375,'height':740})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert page.locator('#sources').evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length") == 1
+    page.set_viewport_size({'width':1280,'height':800})
     page.locator('#target').set_input_files(str(master))
     expect(page.locator('#master-slot')).to_have_class('upload master selected')
     expect(page.locator('#target-name')).to_have_text('master.xlsx')

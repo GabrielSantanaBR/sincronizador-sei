@@ -28,7 +28,7 @@
   if(file.size>30*1024*1024||!file.name.toLowerCase().endsWith('.xlsx'))return Promise.reject(Error('Selecione XLSX de até 30 MB.'));
   return file.arrayBuffer().then(buffer=>new Promise((ok,fail)=>{
    if(!session)return fail(Error('Sessão encerrada.'));
-   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v16.js');
+   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v17.js');
    const id=crypto.randomUUID(),active=inspectWorker;
    const timer=setTimeout(()=>{active.terminate();if(inspectWorker===active)inspectWorker=null;pending=null;fail(Error('Tempo limite na leitura.'));},180000);
    pending={fail:()=>{clearTimeout(timer);fail(Error('Sessão encerrada.'));}};
@@ -55,7 +55,7 @@
     const row=n('div','',root,'version-row'),body=n('div','',row,'version-info');
     n('strong',i===0?'Versão atual':'Versão anterior',body);n('span',v.name,body);n('small',dateLabel(v.time),body);
     const b=n('button','Baixar',row,'secondary');b.type='button';b.onclick=()=>saveBlob(v.file,v.name);
-    if(kind==='bruta'){const use=n('button','Usar na sincronização',row,'secondary');use.type='button';use.onclick=()=>{
+    if(kind==='bruta'){const use=n('button','Usar',row,'secondary');use.type='button';use.onclick=()=>{
      if(typeof busy!=='undefined'&&busy)return;
      const tr=new DataTransfer();tr.items.add(new File([v.file],v.name,{type:v.file.type}));el('target').files=tr.files;el('target').onchange();el('tab-import').click();
     };}
@@ -99,7 +99,7 @@
   metrics(root,[['Registros',t.total],['SEIs principais duplicados',t.duplicados]]);
   const grid=n('div','',root,'report-grid');
   for(const f of t.fields){
-   const details=n('details','',grid,'report-field');const title=n('summary','',details);n('strong',f.name,title);const link=n('button',f.missing+' vazios · Ver linhas',title,'field-audit-link');link.type='button';link.onclick=e=>{e.preventDefault();e.stopPropagation();openFieldAudit(f.name);};
+   const details=n('details','',grid,'report-field');const title=n('summary','',details);n('strong',f.name,title);const link=n('button',f.missing+' vazios',title,'field-audit-link');link.type='button';link.title='Ver linhas vazias';link.setAttribute('aria-label',f.name+': '+f.missing+' vazios. Ver linhas');link.onclick=e=>{e.preventDefault();e.stopPropagation();openFieldAudit(f.name);};
    if(f.values){const all=Object.entries(f.values).sort((a,b)=>b[1]-a[1]);bars(details,all.slice(0,10));if(all.length>10){const d=n('details','',details);n('summary','Ver todos ('+all.length+')',d);table(d,['Valor','Registros'],all);}}
    if(f.months)table(details,['Ano/mês','Registros'],Object.entries(f.months));
   }
@@ -126,7 +126,7 @@
   const root=el('audit-results'),head=el('audit-totals');root.replaceChildren();head.replaceChildren();if(reset)auditPage=0;
   const a=currentAudit(),v=selectedVersion();el('audit-filters').hidden=!a;el('audit-pagination').hidden=!a;el('audit-csv').disabled=!a;el('audit-go-archive').hidden=!!v;
   el('refresh-audit').disabled=!v||locked;
-  if(!a){auditFiltered=[];el('audit-note').textContent=v?'Esta versão precisa ser reanalisada para mostrar as linhas.':'Nenhuma planilha salva. Selecione a Bruta ou a Refinada em Planilhas e quinzenas.';return;}
+  if(!a){auditFiltered=[];el('audit-note').textContent=v?'Reanalise esta versão para localizar as linhas.':'Salve uma planilha para consultar as pendências.';return;}
   el('audit-note').textContent=v.name+' · '+a.linhas_analisadas+' linhas analisadas · '+a.sem_sei_reconhecido+' sem SEI reconhecido';
   metrics(head,[['Ocorrências',a.issues.length],['Linhas sinalizadas',new Set(a.issues.map(i=>i.aba+':'+i.linha)).size],['Prioritárias',a.issues.filter(i=>i.nivel==='Prioritário').length],['Condicionais',a.issues.filter(i=>i.nivel==='Condicional').length]]);
   const field=el('audit-field'),old=field.value;
