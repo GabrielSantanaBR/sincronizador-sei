@@ -21,8 +21,8 @@ def run():
     page.on('dialog',lambda dialog:dialog.accept())
     page.on('console',lambda msg:print('Browser:',msg.text[:400]) if msg.type=='error' else None)
     page.on('pageerror',lambda err:print('Page error:',err))
-    page.goto(f'http://127.0.0.1:{server.server_port}/atualizar-v18.html')
-    expect(page.locator('.brand small')).to_contain_text('v18')
+    page.goto(f'http://127.0.0.1:{server.server_port}/atualizar-v19.html')
+    expect(page.locator('.brand small')).to_contain_text('v19')
     expect(page.locator('#workspace')).not_to_be_visible()
     page.set_viewport_size({'width':375,'height':740})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -53,6 +53,9 @@ def run():
     assert session_id.startswith('SEI-')
     page.locator('#tab-import').click()
     assert page.locator('#sources .file-zone').count()==6
+    assert page.locator('.tabs button[aria-current="page"]').count()==1
+    assert page.locator('#workspace').evaluate("e => getComputedStyle(e).display")=='grid'
+    assert page.locator('#workspace .tabs').evaluate("e => getComputedStyle(e).flexDirection")=='column'
     assert page.locator('#sources').evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length") == 3
     assert page.locator('.upload-workspace').evaluate("e => getComputedStyle(e).borderTopWidth") == '0px'
     assert page.locator('#master-slot .file-zone').evaluate('e => e.getBoundingClientRect().height') <= 100
@@ -89,6 +92,7 @@ def run():
     page.set_viewport_size({'width':375,'height':740})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.set_viewport_size({'width':1280,'height':800})
+    page.locator('.export-menu summary').click()
     with page.expect_download(timeout=30000) as event:page.locator('#report-csv').click()
     csv=base/'report.csv';event.value.save_as(str(csv))
     assert 'Situação' in csv.read_text(encoding='utf-8-sig')
@@ -146,6 +150,7 @@ def run():
     expect(page.locator('#versions-bruta .version-row')).to_have_count(2,timeout=30000)
     expect(page.locator('#versions-refinada .version-row')).to_have_count(2)
     expect(page.locator('#period-report')).to_contain_text('2/6 fontes')
+    page.locator('.maintenance summary').click()
     page.locator('#reset-periods').click()
     expect(page.locator('#period-report')).to_contain_text('Nenhum lote registrado.')
     expect(page.locator('#versions-bruta .version-row')).to_have_count(2)

@@ -28,7 +28,7 @@
   if(file.size>30*1024*1024||!file.name.toLowerCase().endsWith('.xlsx'))return Promise.reject(Error('Selecione XLSX de até 30 MB.'));
   return file.arrayBuffer().then(buffer=>new Promise((ok,fail)=>{
    if(!session)return fail(Error('Sessão encerrada.'));
-   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v18.js');
+   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v19.js');
    const id=crypto.randomUUID(),active=inspectWorker;
    const timer=setTimeout(()=>{active.terminate();if(inspectWorker===active)inspectWorker=null;pending=null;fail(Error('Tempo limite na leitura.'));},180000);
    pending={fail:()=>{clearTimeout(timer);fail(Error('Sessão encerrada.'));}};
@@ -53,7 +53,7 @@
    if(!s[kind].length)n('p','Nenhuma versão salva.',root);
    s[kind].forEach((v,i)=>{
     const row=n('div','',root,'version-row'),body=n('div','',row,'version-info');
-    n('strong',i===0?'Versão atual':'Versão anterior',body);n('span',v.name,body);n('small',dateLabel(v.time),body);
+    const tag=n('strong',i===0?'Atual':'Anterior',body,'version-tag');const filename=n('span',v.name,body,'version-filename');filename.title=v.name;n('small',dateLabel(v.time),body);
     const b=n('button','Baixar',row,'secondary');b.type='button';b.onclick=()=>saveBlob(v.file,v.name);
     if(kind==='bruta'){const use=n('button','Usar',row,'secondary');use.type='button';use.onclick=()=>{
      if(typeof busy!=='undefined'&&busy)return;
@@ -93,7 +93,7 @@
     const draw=()=>{chart.replaceChildren();const col=Number(selector.value);const data=t.rows.filter(r=>String(r[0]).trim().toUpperCase()!=='TOTAL'&&r[col]!==null&&r[col]!==''&&Number.isFinite(Number(r[col]))&&Number(r[col])>=0).map(r=>[String(r[0]),Number(r[col])]);if(data.length)bars(chart,data);else n('p','Sem valores mensais numéricos.',chart);};selector.onchange=draw;draw();
    }
    table(root,t.headers,t.rows);
-   n('p','Valores conforme a planilha. Totais informados na própria aba; lacunas não são zero.',root,'subtle');
+   n('p','Totais da própria planilha. Vazios não são zero.',root,'subtle');
    return;
   }
   metrics(root,[['Registros',t.total],['SEIs principais duplicados',t.duplicados]]);
@@ -127,7 +127,7 @@
   const a=currentAudit(),v=selectedVersion();el('audit-filters').hidden=!a;el('audit-pagination').hidden=!a;el('audit-csv').disabled=!a;el('audit-go-archive').hidden=!!v;
   el('refresh-audit').disabled=!v||locked;
   if(!a){auditFiltered=[];el('audit-note').textContent=v?'Reanalise esta versão para localizar as linhas.':'Salve uma planilha para consultar as pendências.';return;}
-  el('audit-note').textContent=v.name+' · '+a.linhas_analisadas+' linhas analisadas · '+a.sem_sei_reconhecido+' sem SEI reconhecido';
+  el('audit-note').textContent=a.linhas_analisadas+' linhas · '+a.sem_sei_reconhecido+' sem SEI reconhecido';el('audit-note').title=v.name;
   metrics(head,[['Ocorrências',a.issues.length],['Linhas sinalizadas',new Set(a.issues.map(i=>i.aba+':'+i.linha)).size],['Prioritárias',a.issues.filter(i=>i.nivel==='Prioritário').length],['Condicionais',a.issues.filter(i=>i.nivel==='Condicional').length]]);
   const field=el('audit-field'),old=field.value;
   if(reset){field.replaceChildren(new Option('Todos os campos',''));for(const name of [...new Set(a.issues.map(i=>i.campo))].sort((a,b)=>a.localeCompare(b,'pt-BR')))field.add(new Option(name,name));if([...field.options].some(o=>o.value===old))field.value=old;}
@@ -189,7 +189,7 @@
   const sources=['1','2','3','4','5','DEFOF'],rows=lots.flatMap(l=>l.items);
   table(root,['Fonte','Analisados','Novos','Alterados','Só revisão','Bloqueados','Consolidados'],sources.map(k=>{const x=rows.filter(i=>i.tipo===k),ct=s=>x.filter(i=>i.status===s).length;return[k==='DEFOF'?k:k+'ª CPPAD',x.length,ct('NOVO'),ct('ATUALIZADO'),ct('SÓ REVISÃO'),ct('CONFLITO'),ct('SUBSTITUÍDO')];}));
   for(const l of lots){const d=n('details','',root,'history-entry');const s=n('summary','',d);n('strong',l.period+' · '+dateLabel(l.time),s);n('span',l.sources.length+'/6 fontes · '+l.items.length+' registros',s);
-   const b=n('button','Baixar relatório do lote',d,'secondary');b.onclick=()=>saveBlob(new Blob([JSON.stringify(l,null,2)],{type:'application/json'}),'lote-'+l.period+'-'+l.id.slice(0,10)+'.json');
+   const b=n('button','Relatório do lote',d,'secondary');b.onclick=()=>saveBlob(new Blob([JSON.stringify(l,null,2)],{type:'application/json'}),'lote-'+l.period+'-'+l.id.slice(0,10)+'.json');
    table(d,['Fonte','SEI','Linha SUPRA','Situação','Alterações'],l.items.map(i=>[i.fonte,i.sei,i.destino,i.status,i.alteracoes.map(a=>a.coluna+': '+String(a.antes??'—')+' → '+String(a.depois??'—')).join(' | ')]));
   }
  }
@@ -199,7 +199,7 @@
   if(locked||!session)return;const file=el('file-'+kind).files[0];if(!file)return setMessage('Selecione a planilha.',true);
   if(!confirm((remote?'Salvar esta planilha no acervo compartilhado?':'Salvar esta planilha neste navegador?')+' A versão mais antiga será removida quando houver mais de duas.'))return;
   const token=epoch;lock(true);setMessage('Lendo planilha…');
-  try{if(remote){const expected=cached?.[kind]?.[0]?.hash||null;const payload={kind,expected,file:await seiFile(file)};try{await seiApi('version',payload);}catch(e){if(kind==='bruta'&&globalThis.SEI_ROLE==='admin'&&e.message.includes('Reabertura detectada')){const reason=prompt('Justifique a reabertura após conferir as divergências (mínimo 10 caracteres).');if(!reason||reason.trim().length<10)throw e;await seiApi('version',{...payload,reason:reason.trim()});}else throw e;}el('file-'+kind).value='';await refresh();setMessage('Versão salva no servidor.');return;}const report=await inspect(file,kind);if(!session||token!==epoch)return;
+  try{if(remote){const expected=cached?.[kind]?.[0]?.hash||null;const payload={kind,expected,file:await seiFile(file)};try{await seiApi('version',payload);}catch(e){if(kind==='bruta'&&globalThis.SEI_ROLE==='admin'&&e.message.includes('Reabertura detectada')){const reason=prompt('Justifique a reabertura após conferir as divergências (mínimo 10 caracteres).');if(!reason||reason.trim().length<10)throw e;await seiApi('version',{...payload,reason:reason.trim()});}else throw e;}el('file-'+kind).value='';await refresh();setMessage('Versão salva.');return;}const report=await inspect(file,kind);if(!session||token!==epoch)return;
    await mutate(s=>{addVersion(s,kind,file,report);return s;});el('file-'+kind).value='';await refresh();setMessage('Versão salva.');
   }catch(e){if(session&&token===epoch)setMessage(e.message,true);}finally{if(token===epoch)lock(false);}
  };
@@ -224,7 +224,7 @@
     const data={batch_id:plan.manifest.batch_id,target_sha256:plan.manifest.target_sha256,date:plan.date,period,sources:files,decisions:chosen,acknowledge_warnings:true};
     if(!cached?.bruta?.[0])data.original=await seiFile(original);
     const result=await seiApi('commit',data);if(!session||token!==epoch)return;
-    await refresh();setMessage('Lote validado e registrado no servidor.');el('export-status').textContent='Lote registrado no servidor. Baixe a versão atual no acervo.';
+    await refresh();setMessage('Lote registrado.');el('export-status').textContent='Lote registrado. Baixe a versão atual.';
     if(result.version_id){const v=cached.bruta.find(x=>x.id===result.version_id);if(v){const link=el('download-result');link.href=URL.createObjectURL(v.file);link.download=v.name;link.hidden=false;}}
     document.dispatchEvent(new Event('sei:shared-commit'));return;
    }

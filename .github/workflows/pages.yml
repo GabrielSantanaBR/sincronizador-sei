@@ -59,13 +59,13 @@ jobs:
           base='https://gabrielsantanabr.github.io/sincronizador-sei/'
           for attempt in range(12):
               try:
-                  with urllib.request.urlopen(base+'atualizar-v18.html',timeout=15) as response:
+                  with urllib.request.urlopen(base+'atualizar-v19.html',timeout=15) as response:
                       html=response.read().decode()
-                  with urllib.request.urlopen(base+'style-v18.css',timeout=15) as response:
+                  with urllib.request.urlopen(base+'style-v19.css',timeout=15) as response:
                       css=response.read().decode()
-                  assert 'SUPRA · v18' in html and 'style-v18.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html and 'tab-audit' in html
+                  assert 'SUPRA · v19' in html and 'style-v19.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html and 'tab-audit' in html
                   assert '.file-zone' in css and '.upload-workspace' in css
-                  print('Public release v18 verified')
+                  print('Public release v19 verified')
                   break
               except Exception as exc:
                   print('Public check:',exc)

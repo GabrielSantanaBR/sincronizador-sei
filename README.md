@@ -49,3 +49,6 @@ Navegação compacta, superfícies sem contornos redundantes, uploads em uma lin
 
 ### v18 — controle e integridade
 Comparação somente leitura, bloqueio de perda de dados na substituição da Bruta, consulta paginada de processos, trilha por célula para novas operações, indicadores da Bruta salva e prévia CSV da Refinada por comissão atual. Recuperação administrativa com justificativa e proteção contra alterações posteriores. Backups SQLite diários locais (até três, condicionados ao espaço), com exportação exclusiva de administrador; não são backups externos. Nenhuma integração automática com OneDrive sem credenciais e autorização institucional. As datas de prescrição não são recalculadas e os resultados da prévia não substituem indicadores homologados.
+
+### v19 — organização visual
+Navegação lateral em telas grandes e horizontal no celular. Bruta atual separada da prévia do lote, indicadores por comissão e fase, ficha do processo em campos e histórico em colunas antes/depois. Relatórios e manutenção recolhíveis. Nenhuma alteração no motor, banco, autenticação ou OneDrive.
