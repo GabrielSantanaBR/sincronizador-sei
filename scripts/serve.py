@@ -18,6 +18,7 @@ from sincronizador import apply, digest
 DATA=Path(os.environ.get('SEI_DATA_DIR','/data'))
 ORIGIN=os.environ.get('SEI_ORIGIN','')
 USERS=json.loads(os.environ.get('SEI_USERS_JSON','{}'))
+CREDENTIAL_ROTATION=os.environ.get('SEI_CREDENTIAL_ROTATION','')
 TTL=8*3600
 COOKIE='sei_session'
 MAX_FILE=30*1024*1024
@@ -64,10 +65,21 @@ def init():
   CREATE TABLE IF NOT EXISTS lots(id TEXT PRIMARY KEY,period TEXT NOT NULL,stamp TEXT NOT NULL,user TEXT NOT NULL,session_id TEXT NOT NULL,ip TEXT NOT NULL,payload TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,stamp TEXT NOT NULL,user TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL);
   """)
+  c.execute('CREATE TABLE IF NOT EXISTS credential_rotations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)')
+  c.execute('BEGIN IMMEDIATE')
+  rotate=bool(CREDENTIAL_ROTATION and not c.execute('SELECT 1 FROM credential_rotations WHERE id=?',(CREDENTIAL_ROTATION,)).fetchone())
   for name,v in USERS.items():
    if not re.fullmatch(r'[a-z0-9_]{1,40}',name) or v['role'] not in ('admin','operator') or not re.fullmatch(r'[a-f0-9]{32}',v['salt']) or not re.fullmatch(r'[a-f0-9]{64}',v['hash']):raise RuntimeError('Configuração de usuário inválida')
    c.execute('INSERT OR IGNORE INTO users VALUES(?,?,?,?)',(name,v['salt'],v['hash'],v['role']))
+   if rotate:
+    c.execute('UPDATE users SET salt=?, hash=?, role=? WHERE name=?',(v['salt'],v['hash'],v['role'],name))
+    c.execute('UPDATE sessions SET ended=? WHERE user=? AND ended IS NULL',(now(),name))
+  if rotate:
+   c.execute('DELETE FROM attempts')
+   c.execute('INSERT INTO credential_rotations VALUES(?,?)',(CREDENTIAL_ROTATION,now()))
+   c.execute('INSERT INTO audit(stamp,user,action,detail) VALUES(?,?,?,?)',(now(),'system','credential_rotation',CREDENTIAL_ROTATION))
   c.commit()
+  if rotate:print('Credential rotation applied: '+CREDENTIAL_ROTATION,flush=True)
 def event(c,user,action,detail=''):c.execute('INSERT INTO audit(stamp,user,action,detail) VALUES(?,?,?,?)',(now(),user,action,detail))
 def current(c,kind):return c.execute('SELECT * FROM versions WHERE kind=? ORDER BY rowid DESC LIMIT 1',(kind,)).fetchone()
 def state(c):

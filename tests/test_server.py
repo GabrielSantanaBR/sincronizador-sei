@@ -57,4 +57,31 @@ class Server(unittest.TestCase):
     self.assertEqual(call('/api/logout',{},operator)[0],200)
     self.assertEqual(call('/api/archive',cookie=operator)[0],401)
    finally:srv.shutdown();srv.server_close()
+ def test_credential_rotation_is_one_time_and_preserves_archive(self):
+  import hashlib
+  original=(serve.DATA,serve.ORIGIN,serve.USERS,serve.CREDENTIAL_ROTATION)
+  try:
+   with tempfile.TemporaryDirectory() as d:
+    serve.DATA=Path(d)/'db';serve.ORIGIN='https://test.example'
+    name='admin';salt='a'*32;old_hash=serve.phash('old-synthetic-password',salt)
+    serve.USERS={name:{'salt':salt,'hash':old_hash,'role':'admin'}}
+    serve.CREDENTIAL_ROTATION=''
+    serve.init()
+    with serve.db(True) as c:
+     c.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,NULL)",('test-token','test-session',name,1,serve.now(),9999999999,'127.0.0.1'))
+     c.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,?)",('test-version','bruta','a'*64,'test.xlsx',serve.now(),b'original','{}'))
+    new_salt='b'*32;new_hash=serve.phash('new-synthetic-password',new_salt)
+    serve.USERS={name:{'salt':new_salt,'hash':new_hash,'role':'admin'}}
+    serve.CREDENTIAL_ROTATION='test-rotation-1'
+    serve.init()
+    with serve.db(True) as c:
+     self.assertEqual(c.execute('SELECT hash FROM users WHERE name=?',(name,)).fetchone()['hash'],new_hash)
+     self.assertIsNotNone(c.execute('SELECT ended FROM sessions WHERE id=?',('test-session',)).fetchone()['ended'])
+     self.assertEqual(c.execute('SELECT blob FROM versions').fetchone()['blob'],b'original')
+     c.execute("UPDATE users SET hash=? WHERE name=?",('c'*64,name))
+    serve.init()
+    with serve.db() as c:
+     self.assertEqual(c.execute('SELECT hash FROM users').fetchone()['hash'],'c'*64)
+     self.assertEqual(c.execute('SELECT count(*) FROM credential_rotations').fetchone()[0],1)
+  finally:serve.DATA,serve.ORIGIN,serve.USERS,serve.CREDENTIAL_ROTATION=original
 if __name__=='__main__':unittest.main()
