@@ -12,8 +12,8 @@ ROOT=Path(__file__).resolve().parent/'site'
 if not ROOT.is_dir():ROOT=Path(__file__).resolve().parents[1]/'site'
 sys.path.insert(0,str(ROOT))
 from indicadores import inspect_workbook
-from regras import plan_batch, commission
-from sincronizador import apply, digest
+from regras import plan_batch, commission, canon
+from sincronizador import apply, digest, norm
 from controle import compare, records, dashboard, primary, LABEL
 import shutil
 
@@ -147,7 +147,7 @@ def checkpoint(c,kind,user,reason,after_sha=None):
  if not row:return
  # Keep the recovery set bounded; older snapshots remain in exported backups.
  c.execute('INSERT INTO recoveries VALUES(?,?,?,?,?,?,?,?,?,?)',(secrets.token_hex(16),kind,now(),user,reason,row['name'],row['sha'],row['blob'],row['report'],after_sha))
- c.execute('DELETE FROM recoveries WHERE id NOT IN (SELECT id FROM recoveries ORDER BY rowid DESC LIMIT 12)')
+ c.execute('DELETE FROM recoveries WHERE id NOT IN (SELECT id FROM recoveries ORDER BY rowid DESC LIMIT 4)')
 def check_replacement(c,kind,b,body,s):
  old=current(c,kind)
  if not old or old['sha']==hashlib.sha256(b).hexdigest():return None
@@ -345,14 +345,14 @@ class Handler(SimpleHTTPRequestHandler):
      cur=current(c,'bruta')
      if not cur or cur['sha']!=expected:fail(409,'Versão alterada. Refaça a busca.')
      with tempfile.TemporaryDirectory() as d:
-      matches=[r for r in records(temp_book(d,'bruta.xlsx',cur['blob'])) if r['row']==row]
+      all_records=records(temp_book(d,'bruta.xlsx',cur['blob']));matches=[r for r in all_records if r['row']==row]
      if len(matches)!=1:fail(404,'Registro não encontrado.')
-     r=matches[0];keys={r['a'],r['h']}-{''}
+     r=matches[0];keys={r['a'],r['h']}-{''};ambiguous=any(x['row']!=row and keys.intersection({x['a'],x['h']}) for x in all_records)
      events=[]
      for item in c.execute('SELECT stamp,user,batch,row_num,key,payload FROM cell_history ORDER BY id DESC'):
-      if item['key'] in keys:events.append({'stamp':item['stamp'],'user':item['user'],'batch':item['batch'],'row':item['row_num'],'change':json.loads(item['payload'])})
+      if item['key'] in keys and not ambiguous:events.append({'stamp':item['stamp'],'user':item['user'],'batch':item['batch'],'row':item['row_num'],'change':json.loads(item['payload'])})
       if len(events)>=100:break
-     return self.send_json({'row':row,'fields':[{'cell':k+str(row),'name':LABEL[k],'value':v} for k,v in r['values'].items()],'history':events,'duplicate':sum(1 for x in matches if primary(x)==primary(r))>1})
+     return self.send_json({'row':row,'fields':[{'cell':k+str(row),'name':LABEL[k],'value':v} for k,v in r['values'].items()],'history':events,'duplicate':ambiguous})
    if path=='/api/compare':
     if not WORK.acquire(False):fail(429,'Servidor ocupado.')
     try:
@@ -370,7 +370,7 @@ class Handler(SimpleHTTPRequestHandler):
      if not r:fail(404,'Cópia indisponível.')
      cur=current(c,r['kind'])
      if (cur['sha'] if cur else None)!=body.get('expected'):fail(409,'Versão atual mudou. Recarregue.')
-     if r['after_sha'] and (not cur or cur['sha']!=r['after_sha']):fail(409,'Há alterações posteriores. Baixe as versões e reconcilie antes de restaurar.')
+     if (r['after_sha'] and (not cur or cur['sha']!=r['after_sha'])) or (not r['after_sha'] and cur):fail(409,'Há alterações posteriores. Baixe as versões e reconcilie antes de restaurar.')
      checkpoint(c,r['kind'],s['user'],'Antes da recuperação',r['sha'])
      save_version(c,r['kind'],r['name'],r['blob'],json.loads(r['report']))
      event(c,s['user'],'restore_version',r['id']+' · '+reason)
@@ -451,6 +451,7 @@ class Handler(SimpleHTTPRequestHandler):
     total+=len(b)
     if total>90*1024*1024:fail(413,'Lote acima de 90 MB.')
     path=root/('source-'+kind+Path(name).suffix.lower());path.write_bytes(b);check_zip(path);inputs.append((kind,path))
+   if len({k for k,p in inputs})!=len(inputs):fail(400,'Fonte repetida.')
    plan=plan_batch(inputs,dest,today=stamp,decisions=body.get('decisions') or {})
    if plan['manifest']['batch_id']!=expected:fail(409,'A análise no servidor divergiu da prévia. Refaça a análise.')
    if any(i['avisos'] for i in plan['items']) and body.get('acknowledge_warnings') is not True:fail(409,'Confirme os avisos antes de registrar o lote.')

@@ -42,14 +42,14 @@ class Server(unittest.TestCase):
     self.assertEqual(call('/api/version',{'kind':'bruta','expected':None,'file':file(target)},admin)[0],409)
     c=root/'5.xlsx';source(c,'5',[row(key(5),key(25),'DEFESA'),row(key(50),key(51),'INSTRUÇÃO')])
     stamp=date(2026,12,8);plan=plan_batch([('5',c)],target,today=stamp)
-    body={'batch_id':plan['manifest']['batch_id'],'target_sha256':plan['manifest']['target_sha256'],'date':stamp.isoformat(),'period':stamp.isoformat(),'sources':[{'kind':'5','file':file(c)}],'decisions':{}}
+    body={'batch_id':plan['manifest']['batch_id'],'target_sha256':plan['manifest']['target_sha256'],'date':stamp.isoformat(),'period':stamp.isoformat(),'sources':[{'kind':'5','file':file(c)}],'decisions':{},'acknowledge_warnings':True}
     result=call('/api/commit',body,operator);self.assertEqual(result[0],200,result[1])
     st=call('/api/archive',cookie=admin)[1];self.assertEqual(len(st['bruta']),2);self.assertEqual(len(st['lotes']),1)
     self.assertEqual(call('/api/commit',body,operator)[1].get('duplicate'),True)
     self.assertEqual(call('/api/history',cookie=admin)[1][0]['user'],'operator')
     self.assertEqual(call('/api/reset-periods',{},admin)[0],200)
     self.assertEqual(len(call('/api/archive',cookie=admin)[1]['bruta']),2)
-    current=st['bruta'][0]['hash'];new=root/'new.xlsx';w=load_workbook(target);w['SUPRA']['B2']='Nova unidade';w.save(new)
+    current=st['bruta'][0]['hash'];new=root/'new.xlsx';latest=root/'latest.xlsx';latest.write_bytes(call('/api/file/'+st['bruta'][0]['id'],cookie=admin)[1]);w=load_workbook(latest);w['SUPRA']['B2']='Nova unidade';w.save(new)
     self.assertEqual(call('/api/version',{'kind':'bruta','expected':current,'file':file(new)},admin)[0],200)
     st=call('/api/archive',cookie=admin)[1];self.assertEqual(len(st['bruta']),2);self.assertEqual(st['bruta'][0]['name'],'new.xlsx');self.assertEqual(len(st['lotes']),0)
     self.assertGreater(len(call('/api/events',cookie=admin)[1]),3)

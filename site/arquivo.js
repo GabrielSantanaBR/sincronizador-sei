@@ -220,7 +220,7 @@
   try{
    if(remote){
     const files=await Promise.all(detail.files.map(async([kind,file])=>({kind,file:await seiFile(file)})));
-    const chosen={};for(const i of plan.items)if(i.decisao)chosen[i.tipo+':'+i.origem]=i.decisao;
+    const chosen=detail.decisions||{};
     const data={batch_id:plan.manifest.batch_id,target_sha256:plan.manifest.target_sha256,date:plan.date,period,sources:files,decisions:chosen,acknowledge_warnings:true};
     if(!cached?.bruta?.[0])data.original=await seiFile(original);
     const result=await seiApi('commit',data);if(!session||token!==epoch)return;

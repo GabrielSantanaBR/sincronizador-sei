@@ -4,6 +4,7 @@ from indicadores import tabnames,date_iso,inspect_workbook
 from regras import canon,commission,phase
 from collections import defaultdict,Counter
 COLS='ABCDEFGHIJKLMNOPQR'
+STAGE={k:i for i,k in enumerate(('INSTAURACAO','INSTRUCAO','DEFESA','RELATORIO FINAL','FINALIZADO'))}
 DATES=set('EGIJPR')
 def cell(b,r,c):
  x=b.cells(r).get(c)
@@ -65,11 +66,21 @@ def compare(old,new):
    if isinstance(a[c],dict):typ='fórmula alterada'
    elif a[c] is not None and b[c] is None:typ='perda de preenchimento'
    elif a[c] is None and b[c] is not None:typ='novo preenchimento'
-   elif c=='L' and canon(a[c])=='FINALIZADO' and canon(b[c])!='FINALIZADO':typ='reabertura a conferir'
+   elif c=='L' and (canon(a[c])=='FINALIZADO' and canon(b[c])!='FINALIZADO' or canon(a[c]) in STAGE and canon(b[c]) in STAGE and STAGE[canon(b[c])]<STAGE[canon(a[c])]):typ='reabertura a conferir'
    issues.append({'key':primary(x),'old_row':x['row'],'new_row':y['row'],'column':c,'field':LABEL[c],'old':a[c],'new':b[c],'type':typ,'newer':newer})
+ # Protect formula-only/template rows that were excluded from records.
+ template_formulas=[]
+ a=Book(old,'SUPRA');b=Book(new,'SUPRA')
+ try:
+  active={x['row'] for x in left}
+  for r in set(a.rows)-active:
+   for col,x in a.cells(r).items():
+    f=x.find(Q('f'));y=b.cells(r).get(col);g=y.find(Q('f')) if y is not None else None
+    if f is not None and (g is None or (f.text,dict(f.attrib))!=(g.text,dict(g.attrib))):template_formulas.append({'sheet':'SUPRA','cell':col+str(r),'type':'fórmula alterada'})
+ finally:a.close();b.close()
  # Protect auxiliary tabs and formulas, even when main records align.
  tabs_old=tabnames(old);tabs_new=tabnames(new);removed_tabs=[n for n in tabs_old if n not in tabs_new]
- auxiliary=[]
+ auxiliary=template_formulas
  for name in tabs_old:
   if name=='SUPRA' or name not in tabs_new:continue
   a=Book(old,name);b=Book(new,name)
