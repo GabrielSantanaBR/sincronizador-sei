@@ -448,3 +448,5 @@ footer {font-size:11px;padding:10px 2px 24px}
  .account button {padding:5px 8px}
 }
 @media(prefers-reduced-motion:reduce){.tabs button,button,.download-link,.upload-workspace .upload {transition:none}}
+
+.metric-button{color:#24445c;text-align:left;border:0;cursor:pointer}.metric-button:hover:not(:disabled){background:#e4edf5;color:#24445c}.metric-button span{font-weight:400;color:var(--muted)}#compare-results details,#control-alerts details{margin:10px 0}#process-detail h2{margin:18px 0 10px}#process-detail table td{white-space:pre-wrap}#processes-view .filters{align-items:end}#backup-results a{display:inline-block;margin:4px}.tabs{width:auto}

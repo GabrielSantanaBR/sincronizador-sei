@@ -46,3 +46,6 @@ Rotação de credenciais Railway: atualizar os hashes/salts em SEI_USERS_JSON e 
 
 ### v17 · Interface mais leve
 Navegação compacta, superfícies sem contornos redundantes, uploads em uma linha por fonte, tabelas com linhas alternadas, tipografia mais leve, regras do lote em detalhes expansíveis, textos reduzidos e manutenção do acervo separada. Nenhuma alteração de regras de sincronização, esquema de dados, credenciais ou arquivos.
+
+### v18 — controle e integridade
+Comparação somente leitura, bloqueio de perda de dados na substituição da Bruta, consulta paginada de processos, trilha por célula para novas operações, indicadores da Bruta salva e prévia CSV da Refinada por comissão atual. Recuperação administrativa com justificativa e proteção contra alterações posteriores. Backups SQLite diários locais (até três, condicionados ao espaço), com exportação exclusiva de administrador; não são backups externos. Nenhuma integração automática com OneDrive sem credenciais e autorização institucional. As datas de prescrição não são recalculadas e os resultados da prévia não substituem indicadores homologados.

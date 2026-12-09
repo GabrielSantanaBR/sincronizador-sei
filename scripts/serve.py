@@ -14,6 +14,8 @@ sys.path.insert(0,str(ROOT))
 from indicadores import inspect_workbook
 from regras import plan_batch, commission
 from sincronizador import apply, digest
+from controle import compare, records, dashboard, primary, LABEL
+import shutil
 
 DATA=Path(os.environ.get('SEI_DATA_DIR','/data'))
 ORIGIN=os.environ.get('SEI_ORIGIN','')
@@ -65,6 +67,8 @@ def init():
   CREATE TABLE IF NOT EXISTS lots(id TEXT PRIMARY KEY,period TEXT NOT NULL,stamp TEXT NOT NULL,user TEXT NOT NULL,session_id TEXT NOT NULL,ip TEXT NOT NULL,payload TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,stamp TEXT NOT NULL,user TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL);
   """)
+  c.execute('CREATE TABLE IF NOT EXISTS recoveries (id TEXT PRIMARY KEY, kind TEXT NOT NULL, stamp TEXT NOT NULL, user TEXT NOT NULL, reason TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, blob BLOB NOT NULL, report TEXT NOT NULL, after_sha TEXT)')
+  c.execute('CREATE TABLE IF NOT EXISTS cell_history (id INTEGER PRIMARY KEY, stamp TEXT NOT NULL, user TEXT NOT NULL, batch TEXT NOT NULL, row_num INTEGER, key TEXT, payload TEXT NOT NULL)')
   c.execute('CREATE TABLE IF NOT EXISTS credential_rotations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL)')
   c.execute('BEGIN IMMEDIATE')
   rotate=bool(CREDENTIAL_ROTATION and not c.execute('SELECT 1 FROM credential_rotations WHERE id=?',(CREDENTIAL_ROTATION,)).fetchone())
@@ -133,6 +137,51 @@ def history(c):
   if not any(i['status'] in ('NOVO','ATUALIZADO','SÓ REVISÃO') for i in l['items']):continue
   result.append({'id':r['id'],'time':r['stamp'],'user':r['user'],'sessionId':r['session_id'],'ipSample':r['ip'],'sources':l['sources'],'rows':[{'source':i['tipo'],'commission':commission(i.get('comissao')) or '?','origin':i['origem'],'destination':i['destino'],'status':i['status'],'columns':[a['coluna'] for a in i['alteracoes']]} for i in l['items']]})
  return result
+
+def temp_book(root,name,blob):
+ p=Path(root)/name;p.write_bytes(blob);check_zip(p);return p
+def compare_blobs(a,b):
+ with tempfile.TemporaryDirectory() as d:return compare(temp_book(d,'old.xlsx',a),temp_book(d,'new.xlsx',b))
+def checkpoint(c,kind,user,reason,after_sha=None):
+ row=current(c,kind)
+ if not row:return
+ # Keep the recovery set bounded; older snapshots remain in exported backups.
+ c.execute('INSERT INTO recoveries VALUES(?,?,?,?,?,?,?,?,?,?)',(secrets.token_hex(16),kind,now(),user,reason,row['name'],row['sha'],row['blob'],row['report'],after_sha))
+ c.execute('DELETE FROM recoveries WHERE id NOT IN (SELECT id FROM recoveries ORDER BY rowid DESC LIMIT 12)')
+def check_replacement(c,kind,b,body,s):
+ old=current(c,kind)
+ if not old or old['sha']==hashlib.sha256(b).hexdigest():return None
+ if kind!='bruta':return None
+ result=compare_blobs(old['blob'],b)
+ if result['blocked']:fail(409,'Substituição bloqueada: há registros ausentes, ambiguidades, fórmulas alteradas ou perda de preenchimento. Abra Comparar.')
+ if result['requires_review']:
+  reason=body.get('reason','')
+  if s['role']!='admin' or not isinstance(reason,str) or not 10<=len(reason.strip())<=500:fail(409,'Reabertura detectada. Administrador deve comparar e informar justificativa.')
+ return result
+def daily_backup():
+ folder=DATA/'backups';folder.mkdir(exist_ok=True)
+ target=folder/(date.today().isoformat()+'.sqlite3')
+ if target.exists():return
+ # Keep only 3 daily copies, and fail safely when the volume lacks space.
+ for p in sorted(folder.glob('????-??-??.sqlite3'))[:-2]:p.unlink()
+ live=DATA/'sei.sqlite3'
+ if shutil.disk_usage(DATA).free<max(25*1024*1024,2*live.stat().st_size):raise OSError('Espaço insuficiente para backup')
+ tmp=folder/(target.name+'.tmp');tmp.unlink(missing_ok=True)
+ try:
+  with db() as source:
+   dest=sqlite3.connect(tmp)
+   try:
+    source.backup(dest)
+    if dest.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('Backup inválido')
+   finally:dest.close()
+  os.replace(tmp,target)
+ finally:tmp.unlink(missing_ok=True)
+def backup_loop():
+ while True:
+  try:daily_backup()
+  except Exception as e:print('Backup error:',type(e).__name__,flush=True)
+  time.sleep(3600)
+
 class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kwargs):super().__init__(*args,directory=str(ROOT),**kwargs)
  def list_directory(self,path):self.send_error(404);return None
@@ -213,6 +262,25 @@ class Handler(SimpleHTTPRequestHandler):
     s=self.session(c)
     if path=='/api/me':return self.send_json(self.session_obj(s))
     if path=='/api/archive':return self.send_json(state(c))
+    if path=='/api/control':
+     cur=current(c,'bruta')
+     if not cur:return self.send_json({'empty':True})
+     with tempfile.TemporaryDirectory() as d:
+      p=temp_book(d,'bruta.xlsx',cur['blob']);result=dashboard(p,date.today().year,date.today());result['version']=cur['sha'];result['name']=cur['name']
+     return self.send_json(result)
+    if path=='/api/recoveries':
+     self.admin(s)
+     return self.send_json([dict(r) for r in c.execute('SELECT id,kind,stamp,user,reason,name,sha,after_sha FROM recoveries ORDER BY rowid DESC')])
+    if path=='/api/backups':
+     self.admin(s)
+     return self.send_json([{'name':p.name,'size':p.stat().st_size} for p in sorted((DATA/'backups').glob('????-??-??.sqlite3'),reverse=True)])
+    m=re.fullmatch(r'/api/backup/(\d{4}-\d{2}-\d{2}\.sqlite3)',path)
+    if m:
+     self.admin(s);p=DATA/'backups'/m[1]
+     if not p.is_file():fail(404,'Backup indisponível.')
+     self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Disposition','attachment; filename="sei-'+m[1]+'"');self.send_header('Content-Length',str(p.stat().st_size));self.end_headers()
+     with p.open('rb') as f:shutil.copyfileobj(f,self.wfile)
+     return
     if path=='/api/history':return self.send_json(history(c))
     if path=='/api/access':
      rows=c.execute('SELECT id,user,stamp AS time,ip,ended AS end FROM sessions WHERE user=? OR ?="admin" ORDER BY started DESC LIMIT 1000',(s['user'],s['role'])).fetchall()
@@ -233,7 +301,7 @@ class Handler(SimpleHTTPRequestHandler):
   try:
    if path=='/api/login':return self.login(self.body(8192))
    with db() as c:s=self.session(c)
-   body=self.body(MAX_BODY if path in ('/api/version','/api/commit') else 16384)
+   body=self.body(MAX_BODY if path in ('/api/version','/api/commit','/api/compare') else 16384)
    if path=='/api/logout':
     with db(True) as c:
      c.execute('UPDATE sessions SET ended=? WHERE id=?',(now(),s['id']));event(c,s['user'],'logout')
@@ -250,6 +318,63 @@ class Handler(SimpleHTTPRequestHandler):
       c.execute('UPDATE sessions SET ended=? WHERE user=?',(now(),s['user']));event(c,s['user'],'password_change')
     finally:AUTH.release()
     return self.send_json({'ok':True},cookie=f'{COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0')
+   if path=='/api/processes':
+    q=body.get('query','');filter_kind=body.get('filter','')
+    if not isinstance(q,str) or len(q)>160 or not isinstance(filter_kind,str) or len(filter_kind)>60:fail(400,'Busca inválida.')
+    offset=body.get('offset',0)
+    if type(offset) is not int or not 0<=offset<=100000:fail(400,'Página inválida.')
+    with db() as c:
+     cur=current(c,'bruta')
+     if not cur:return self.send_json({'total':0,'items':[]})
+     with tempfile.TemporaryDirectory() as d:
+      rows=records(temp_book(d,'bruta.xlsx',cur['blob']))
+     query=norm(q);selected=[]
+     for r in rows:
+      if query and query not in r['a'] and query not in r['h'] and query!=str(r['row']):continue
+      if filter_kind=='finalized' and canon(r['values']['L'])!='FINALIZADO':continue
+      if filter_kind=='ongoing' and canon(r['values']['L']) not in ('INSTAURACAO','INSTRUCAO','DEFESA','RELATORIO FINAL','SOBRESTADO','REEXAME'):continue
+      if filter_kind.startswith('commission:') and commission(r['values']['K'])!=filter_kind.split(':')[1]:continue
+      selected.append(r)
+     items=[]
+     for r in selected[offset:offset+25]:
+      items.append({'row':r['row'],'key':primary(r),'a':r['a'],'h':r['h'],'commission':r['values']['K'],'phase':r['values']['L'],'revision':r['values']['R']})
+     return self.send_json({'total':len(selected),'items':items,'version':cur['sha']})
+   if path=='/api/process':
+    row=body.get('row');expected=body.get('version')
+    with db() as c:
+     cur=current(c,'bruta')
+     if not cur or cur['sha']!=expected:fail(409,'Versão alterada. Refaça a busca.')
+     with tempfile.TemporaryDirectory() as d:
+      matches=[r for r in records(temp_book(d,'bruta.xlsx',cur['blob'])) if r['row']==row]
+     if len(matches)!=1:fail(404,'Registro não encontrado.')
+     r=matches[0];keys={r['a'],r['h']}-{''}
+     events=[]
+     for item in c.execute('SELECT stamp,user,batch,row_num,key,payload FROM cell_history ORDER BY id DESC'):
+      if item['key'] in keys:events.append({'stamp':item['stamp'],'user':item['user'],'batch':item['batch'],'row':item['row_num'],'change':json.loads(item['payload'])})
+      if len(events)>=100:break
+     return self.send_json({'row':row,'fields':[{'cell':k+str(row),'name':LABEL[k],'value':v} for k,v in r['values'].items()],'history':events,'duplicate':sum(1 for x in matches if primary(x)==primary(r))>1})
+   if path=='/api/compare':
+    if not WORK.acquire(False):fail(429,'Servidor ocupado.')
+    try:
+     name,b=decode_file(body.get('file'),{'.xlsx'})
+     with db() as c:cur=current(c,'bruta')
+     if not cur:fail(409,'Salve uma Bruta antes de comparar.')
+     result=compare_blobs(cur['blob'],b);result['expected']=cur['sha'];result['candidate_sha']=hashlib.sha256(b).hexdigest();return self.send_json(result)
+    finally:WORK.release()
+   if path=='/api/restore-version':
+    self.admin(s);reason=body.get('reason','')
+    if not isinstance(reason,str) or not 10<=len(reason.strip())<=500:fail(400,'Justificativa obrigatória (10–500 caracteres).')
+    with db(True) as c:
+     s=self.session(c);self.admin(s)
+     r=c.execute('SELECT * FROM recoveries WHERE id=?',(body.get('id'),)).fetchone()
+     if not r:fail(404,'Cópia indisponível.')
+     cur=current(c,r['kind'])
+     if (cur['sha'] if cur else None)!=body.get('expected'):fail(409,'Versão atual mudou. Recarregue.')
+     if r['after_sha'] and (not cur or cur['sha']!=r['after_sha']):fail(409,'Há alterações posteriores. Baixe as versões e reconcilie antes de restaurar.')
+     checkpoint(c,r['kind'],s['user'],'Antes da recuperação',r['sha'])
+     save_version(c,r['kind'],r['name'],r['blob'],json.loads(r['report']))
+     event(c,s['user'],'restore_version',r['id']+' · '+reason)
+    return self.send_json({'ok':True})
    if path=='/api/reset-periods':
     self.admin(s);p=body.get('period','')
     if not isinstance(p,str) or len(p)>40:fail(400,'Período inválido.')
@@ -262,7 +387,9 @@ class Handler(SimpleHTTPRequestHandler):
    if path=='/api/reset-archive':
     self.admin(s)
     with db(True) as c:
-     s=self.session(c);self.admin(s);c.execute('DELETE FROM versions');c.execute('DELETE FROM lots');event(c,s['user'],'reset_archive')
+     s=self.session(c);self.admin(s)
+     for kind in KINDS:checkpoint(c,kind,s['user'],'Antes de excluir acervo')
+     c.execute('DELETE FROM versions');c.execute('DELETE FROM lots');event(c,s['user'],'reset_archive')
     return self.send_json({'ok':True})
    if path not in ('/api/version','/api/reanalyse','/api/commit'):fail(404,'Rota não encontrada.')
    if not WORK.acquire(False):fail(429,'Servidor ocupado. Tente novamente.')
@@ -276,7 +403,13 @@ class Handler(SimpleHTTPRequestHandler):
       s=self.session(c)
       old=current(c,kind)
       if (old['sha'] if old else None)!=body.get('expected'):fail(409,'Outra pessoa atualizou a planilha. Recarregue e confira.')
+      result=check_replacement(c,kind,b,body,s)
+      if old and old['sha']!=report['sha256']:checkpoint(c,kind,s['user'],'Antes de substituir versão',report['sha256'])
       id=save_version(c,kind,name,b,report);event(c,s['user'],'save_version',kind+':'+report['sha256'])
+      if result:
+       for change in result['changes']:
+        c.execute('INSERT INTO cell_history(stamp,user,batch,row_num,key,payload) VALUES(?,?,?,?,?,?)',(now(),s['user'],'manual:'+id,change['new_row'],change['key'],dumps(change)))
+       if result['requires_review']:event(c,s['user'],'review_reopening',body['reason'])
      return self.send_json({'id':id})
     if path=='/api/reanalyse':
      with db() as c:r=c.execute('SELECT * FROM versions WHERE id=?',(body.get('id'),)).fetchone()
@@ -320,6 +453,7 @@ class Handler(SimpleHTTPRequestHandler):
     path=root/('source-'+kind+Path(name).suffix.lower());path.write_bytes(b);check_zip(path);inputs.append((kind,path))
    plan=plan_batch(inputs,dest,today=stamp,decisions=body.get('decisions') or {})
    if plan['manifest']['batch_id']!=expected:fail(409,'A análise no servidor divergiu da prévia. Refaça a análise.')
+   if any(i['avisos'] for i in plan['items']) and body.get('acknowledge_warnings') is not True:fail(409,'Confirme os avisos antes de registrar o lote.')
    written=any(i['status'] in ('NOVO','ATUALIZADO','SÓ REVISÃO') for i in plan['items'])
    baseline=inspect_workbook(dest,'bruta')
    output=None;report=None
@@ -331,14 +465,19 @@ class Handler(SimpleHTTPRequestHandler):
     cur=current(c,'bruta')
     if cur and cur['sha']!=target_hash:fail(409,'Outra pessoa atualizou a Bruta durante a validação.')
     if not cur:save_version(c,'bruta',original_name,original,baseline)
+    if written:checkpoint(c,'bruta',s['user'],'Antes do lote '+expected,report['sha256'])
     id=save_version(c,'bruta','Corregedoria_atualizada_'+stamp.strftime('%d-%m-%Y')+'.xlsx',output,report) if written else None
     time_text=now()
     lot={'id':expected,'period':p,'time':time_text,'user':s['user'],'sources':[k for k,path in inputs],'manifest':plan['manifest'],'items':plan['items']}
     c.execute('INSERT INTO lots VALUES(?,?,?,?,?,?,?)',(expected,p,time_text,s['user'],s['id'],s['ip'],dumps(lot)))
+    for i in plan['items']:
+     for change in i['alteracoes']:
+      c.execute('INSERT INTO cell_history(stamp,user,batch,row_num,key,payload) VALUES(?,?,?,?,?,?)',(time_text,s['user'],expected,i['destino'],i.get('sei') or i.get('alternativo'),dumps({'source':i['tipo'],'source_row':i['origem'],**change})))
     event(c,s['user'],'commit',expected)
    return self.send_json({'ok':True,'version_id':id})
 if __name__=='__main__':
  init()
+ threading.Thread(target=backup_loop,daemon=True).start()
  server=ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Handler)
  server.daemon_threads=True
  print('Sincronizador SEI API ready',flush=True)

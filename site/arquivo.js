@@ -28,7 +28,7 @@
   if(file.size>30*1024*1024||!file.name.toLowerCase().endsWith('.xlsx'))return Promise.reject(Error('Selecione XLSX de até 30 MB.'));
   return file.arrayBuffer().then(buffer=>new Promise((ok,fail)=>{
    if(!session)return fail(Error('Sessão encerrada.'));
-   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v17.js');
+   if(!inspectWorker)inspectWorker=new Worker('acervo-worker-v18.js');
    const id=crypto.randomUUID(),active=inspectWorker;
    const timer=setTimeout(()=>{active.terminate();if(inspectWorker===active)inspectWorker=null;pending=null;fail(Error('Tempo limite na leitura.'));},180000);
    pending={fail:()=>{clearTimeout(timer);fail(Error('Sessão encerrada.'));}};
@@ -199,7 +199,7 @@
   if(locked||!session)return;const file=el('file-'+kind).files[0];if(!file)return setMessage('Selecione a planilha.',true);
   if(!confirm((remote?'Salvar esta planilha no acervo compartilhado?':'Salvar esta planilha neste navegador?')+' A versão mais antiga será removida quando houver mais de duas.'))return;
   const token=epoch;lock(true);setMessage('Lendo planilha…');
-  try{if(remote){const expected=cached?.[kind]?.[0]?.hash||null;await seiApi('version',{kind,expected,file:await seiFile(file)});el('file-'+kind).value='';await refresh();setMessage('Versão salva no servidor.');return;}const report=await inspect(file,kind);if(!session||token!==epoch)return;
+  try{if(remote){const expected=cached?.[kind]?.[0]?.hash||null;const payload={kind,expected,file:await seiFile(file)};try{await seiApi('version',payload);}catch(e){if(kind==='bruta'&&globalThis.SEI_ROLE==='admin'&&e.message.includes('Reabertura detectada')){const reason=prompt('Justifique a reabertura após conferir as divergências (mínimo 10 caracteres).');if(!reason||reason.trim().length<10)throw e;await seiApi('version',{...payload,reason:reason.trim()});}else throw e;}el('file-'+kind).value='';await refresh();setMessage('Versão salva no servidor.');return;}const report=await inspect(file,kind);if(!session||token!==epoch)return;
    await mutate(s=>{addVersion(s,kind,file,report);return s;});el('file-'+kind).value='';await refresh();setMessage('Versão salva.');
   }catch(e){if(session&&token===epoch)setMessage(e.message,true);}finally{if(token===epoch)lock(false);}
  };
@@ -221,7 +221,7 @@
    if(remote){
     const files=await Promise.all(detail.files.map(async([kind,file])=>({kind,file:await seiFile(file)})));
     const chosen={};for(const i of plan.items)if(i.decisao)chosen[i.tipo+':'+i.origem]=i.decisao;
-    const data={batch_id:plan.manifest.batch_id,target_sha256:plan.manifest.target_sha256,date:plan.date,period,sources:files,decisions:chosen};
+    const data={batch_id:plan.manifest.batch_id,target_sha256:plan.manifest.target_sha256,date:plan.date,period,sources:files,decisions:chosen,acknowledge_warnings:true};
     if(!cached?.bruta?.[0])data.original=await seiFile(original);
     const result=await seiApi('commit',data);if(!session||token!==epoch)return;
     await refresh();setMessage('Lote validado e registrado no servidor.');el('export-status').textContent='Lote registrado no servidor. Baixe a versão atual no acervo.';

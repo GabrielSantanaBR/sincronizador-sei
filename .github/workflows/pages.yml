@@ -25,11 +25,11 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install lxml xlrd openpyxl
       - name: Regression tests
-        run: python tests/test_rules.py && python tests/test_reports.py && python tests/test_server.py
+        run: python tests/test_rules.py && python tests/test_reports.py && python tests/test_server.py && python tests/test_control.py
       - name: Prepare runtime
         run: python scripts/runtime.py
       - name: Check code
-        run: python -m py_compile site/sincronizador.py site/regras.py && node --check site/app.js && node --check site/worker.js && node --check site/painel.js && node --check site/arquivo.js && node --check site/acervo-worker.js && python -m py_compile site/indicadores.py scripts/serve.py && node --check site/api.js
+        run: python -m py_compile site/sincronizador.py site/regras.py && node --check site/app.js && node --check site/worker.js && node --check site/painel.js && node --check site/arquivo.js && node --check site/acervo-worker.js && python -m py_compile site/indicadores.py scripts/serve.py && node --check site/api.js && node --check site/controle.js && python -m py_compile site/controle.py
       - name: Generate versioned entry and assets
         run: python scripts/release.py
       - name: Browser test dependencies
@@ -59,13 +59,13 @@ jobs:
           base='https://gabrielsantanabr.github.io/sincronizador-sei/'
           for attempt in range(12):
               try:
-                  with urllib.request.urlopen(base+'atualizar-v17.html',timeout=15) as response:
+                  with urllib.request.urlopen(base+'atualizar-v18.html',timeout=15) as response:
                       html=response.read().decode()
-                  with urllib.request.urlopen(base+'style-v17.css',timeout=15) as response:
+                  with urllib.request.urlopen(base+'style-v18.css',timeout=15) as response:
                       css=response.read().decode()
-                  assert 'SUPRA · v17' in html and 'style-v17.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html and 'tab-audit' in html
+                  assert 'SUPRA · v18' in html and 'style-v18.css' in html and 'upload-workspace' in html and 'tab-dashboard' in html and 'tab-audit' in html
                   assert '.file-zone' in css and '.upload-workspace' in css
-                  print('Public release v17 verified')
+                  print('Public release v18 verified')
                   break
               except Exception as exc:
                   print('Public check:',exc)
